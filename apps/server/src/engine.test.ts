@@ -7,13 +7,17 @@ import {
 	checkToken,
 	createRoom,
 	nextTurn,
-	playAgain,
+	forceRematch,
+	rematchSettled,
+	resolveRematch,
+	voteRematch,
 	removePlayer,
 	setConnected,
 	setReady,
 	snapshot,
 	startGame,
 	strike,
+	type PlayerState,
 	type RoomState
 } from "./engine";
 
@@ -126,15 +130,51 @@ describe("play", () => {
 		expect(snap.called).toEqual([1]);
 	});
 
-	test("play again returns to the lobby with fresh state", () => {
-		const { room, ann, bo } = started();
-		expect(code(() => playAgain(room, ann.id))).toBe("bad_phase");
+	test("rematch needs everyone, or the host and one more", () => {
+		const { room, players } = lobby(["Ann", "Bo", "Cy"]);
+		const [ann, bo, cy] = players as [PlayerState, PlayerState, PlayerState];
+		players.forEach((p) => setReady(room, p.id, orderedBoard()));
+		startGame(room, ann.id);
+		expect(code(() => voteRematch(room, ann.id, 20_000))).toBe("bad_phase");
 		room.phase = "finished";
-		playAgain(room, ann.id);
+
+		voteRematch(room, bo.id, 20_000, 1_000);
+		expect(room.rematch!.deadline).toBe(21_000);
+		expect(snapshot(room, 6_000).rematch!.msLeft).toBe(15_000);
+		expect(code(() => forceRematch(room, ann.id))).toBe("not_ready");
+		expect(code(() => forceRematch(room, bo.id))).toBe("not_host");
+
+		voteRematch(room, ann.id, 20_000, 2_000);
+		expect(room.rematch!.deadline).toBe(21_000);
+		expect(rematchSettled(room)).toBe(false);
+		forceRematch(room, ann.id);
+
+		const dropped = resolveRematch(room);
+		expect(dropped.map((p) => p.id)).toEqual([cy.id]);
 		expect(room.phase as string).toBe("lobby");
-		expect(room.called).toEqual([]);
+		expect(room.players.map((p) => p.id)).toEqual([ann.id, bo.id]);
 		expect(room.players.every((p) => !p.ready && p.board === null)).toBe(true);
-		expect(bo.ready).toBe(false);
+		expect(room.rematch).toBeNull();
+		expect(snapshot(room).rematch).toBeNull();
+	});
+
+	test("a player leaving after the game shows as left and can settle the vote", () => {
+		const { room, players } = lobby(["Ann", "Bo", "Cy"]);
+		const [ann, bo, cy] = players as [PlayerState, PlayerState, PlayerState];
+		room.phase = "finished";
+		voteRematch(room, ann.id, 20_000);
+		voteRematch(room, bo.id, 20_000);
+		removePlayer(room, cy.id);
+		expect(room.rematch!.left).toEqual([{ id: cy.id, name: "Cy" }]);
+		expect(rematchSettled(room)).toBe(true);
+	});
+
+	test("the host is handed on when the host sits the rematch out", () => {
+		const { room, players } = lobby(["Ann", "Bo"]);
+		room.phase = "finished";
+		voteRematch(room, players[1]!.id, 20_000);
+		resolveRematch(room);
+		expect(room.hostId).toBe(players[1]!.id);
 	});
 });
 

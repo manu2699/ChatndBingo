@@ -34,8 +34,8 @@ afterAll(async () => {
 	server?.kill();
 });
 
-const player = async (name: string) => {
-	const ctx = await browser.newContext({ viewport: { width: 1100, height: 900 } });
+const player = async (name: string, viewport = { width: 1100, height: 900 }) => {
+	const ctx = await browser.newContext({ viewport, hasTouch: viewport.width < 960 });
 	const page = await ctx.newPage();
 	const errors: string[] = [];
 	page.on("pageerror", (e) => errors.push(`${name}: ${e.message}`));
@@ -81,16 +81,26 @@ describe("browser e2e", () => {
 		await a.page.getByText("hello from bo").waitFor();
 
 		for (let i = 0; i < 25; i++) {
-			if (await a.page.locator(".turn--over").count()) break;
-			const mover = (await a.page.locator(".turn--mine").count()) ? a.page : b.page;
-			await mover.locator(".turn--mine").waitFor();
+			// Whoever's board is live moves; stop once the results show.
+			let mover: Page | null = null;
+			for (let tries = 0; tries < 100 && !mover; tries++) {
+				if (await a.page.locator(".over").count()) break;
+				if (await a.page.locator(".board-panel--live").count()) mover = a.page;
+				else if (await b.page.locator(".board-panel--live").count()) mover = b.page;
+				else await a.page.waitForTimeout(50);
+			}
+			if (!mover) break;
 			await mover.locator(".cell--pickable").first().click();
 			await mover.waitForTimeout(80);
 		}
-		await a.page.locator(".turn--over").waitFor();
-		await b.page.locator(".turn--over").waitFor();
+		await a.page.locator(".over").waitFor();
+		await b.page.locator(".over").waitFor();
 
+		// Ann asks for a rematch and sees the vote; Bo saying yes starts it for both.
 		await a.page.getByRole("button", { name: "Play again" }).click();
+		await a.page.getByRole("heading", { name: "Rematch" }).waitFor();
+		await b.page.getByText(/Ann is in/).waitFor();
+		await b.page.getByRole("button", { name: "Play again" }).click();
 		await a.page.waitForSelector(".board--edit");
 		await b.page.waitForSelector(".board--edit");
 
@@ -110,7 +120,38 @@ describe("browser e2e", () => {
 		await a.page.reload();
 		await a.page.waitForSelector(".board--play");
 		expect(await a.page.locator(".cell--struck").count()).toBe(1);
-		await expect(a.page.locator(".player", { hasText: "(you)" }).first().innerText()).resolves.toContain("Ann");
+		await expect(a.page.locator(".player--you").innerText()).resolves.toContain("Ann");
+		await a.ctx.close();
+		await b.ctx.close();
+	}, 30_000);
+
+	test("phone layout fits a short screen and chat opens as a sheet", async () => {
+		const phone = { width: 375, height: 560 };
+		const a = await player("ann", phone);
+		const b = await player("bo", phone);
+		const code = await createRoom(a.page, "Ann");
+		await joinRoom(b.page, code, "Bo");
+
+		// The main action and the chat bar stay on screen without scrolling.
+		const inView = async (page: Page, selector: string) => {
+			const box = (await page.locator(selector).first().boundingBox())!;
+			return box.y >= 0 && box.y + box.height <= phone.height;
+		};
+		expect(await inView(a.page, ".room__foot .btn--primary")).toBe(true);
+		expect(await inView(a.page, ".dock")).toBe(true);
+
+		await startGame(a.page, b.page);
+		expect(await inView(a.page, ".board-panel")).toBe(true);
+		expect(await inView(a.page, ".dock")).toBe(true);
+
+		await b.page.locator(".dock").click();
+		await b.page.locator(".chat__input").fill("hi from a phone");
+		await b.page.locator(".send").click();
+		await a.page.locator(".dock", { hasText: "hi from a phone" }).waitFor();
+		await b.page.keyboard.press("Escape");
+		await b.page.locator(".chat--sheet").waitFor({ state: "detached" });
+
+		expect([...a.errors, ...b.errors]).toEqual([]);
 		await a.ctx.close();
 		await b.ctx.close();
 	}, 30_000);

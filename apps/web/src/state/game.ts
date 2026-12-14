@@ -39,6 +39,14 @@ interface GameState {
 	overSeq: number;
 	typing: Record<string, number>;
 	toasts: Toast[];
+	/** Local time the rematch countdown ends, or null when none is running. */
+	rematchDeadline: number | null;
+	/** Code of the room whose rematch started without us. */
+	missed: string | null;
+	/** Whether the chat log is on screen (sheet open, or the desktop side panel). */
+	chatVisible: boolean;
+	/** Messages from others that arrived while the chat was off screen. */
+	unread: number;
 }
 
 const initial = (): GameState => ({
@@ -54,7 +62,11 @@ const initial = (): GameState => ({
 	lastStrike: null,
 	overSeq: 0,
 	typing: {},
-	toasts: []
+	toasts: [],
+	rematchDeadline: null,
+	missed: null,
+	chatVisible: false,
+	unread: 0
 });
 
 export const useGame = create<GameState>(() => initial());
@@ -81,18 +93,21 @@ const resetRoom = () =>
 		board: null,
 		draft: orderedBoard(),
 		lastStrike: null,
-		typing: {}
+		typing: {},
+		rematchDeadline: null,
+		unread: 0
 	});
 
 const handle = (m: ServerMessage) => {
 	switch (m.t) {
 		case "session":
-			set({ code: m.code, you: m.playerId });
+			set({ code: m.code, you: m.playerId, missed: null });
 			saveSession({ code: m.code, playerId: m.playerId, token: m.token, name: get().name });
 			break;
 		case "room.state": {
 			const prev = get().room;
-			set({ room: m.room });
+			const ms = m.room.rematch?.msLeft;
+			set({ room: m.room, rematchDeadline: ms == null ? null : Date.now() + ms });
 			if (prev) announcePresence(prev, m.room);
 			break;
 		}
@@ -112,7 +127,15 @@ const handle = (m: ServerMessage) => {
 			set({ chat: m.messages });
 			break;
 		case "chat.msg":
-			set((s) => ({ chat: [...s.chat, m.msg].slice(-100) }));
+			set((s) => ({
+				chat: [...s.chat, m.msg].slice(-100),
+				unread: s.chatVisible || m.msg.from === s.you ? s.unread : s.unread + 1
+			}));
+			break;
+		case "rematch.missed":
+			clearSession();
+			resetRoom();
+			set({ missed: m.code });
 			break;
 		case "chat.typing":
 			set((s) => ({ typing: { ...s.typing, [m.from]: Date.now() } }));
@@ -201,6 +224,10 @@ export const actions = {
 		set({ draft: randomBoard() });
 	},
 
+	setChatVisible(visible: boolean) {
+		set(visible ? { chatVisible: true, unread: 0 } : { chatVisible: false });
+	},
+
 	reset() {
 		set({ draft: orderedBoard() });
 	},
@@ -216,6 +243,7 @@ export const actions = {
 	start: () => need().request({ t: "game.start" }),
 	strike: (n: number) => need().request({ t: "game.strike", n }),
 	again: () => need().request({ t: "game.again" }),
+	rematchNow: () => need().request({ t: "game.rematch" }),
 	sendChat: (text: string) => need().request({ t: "chat.send", text }),
 	typing: () => need().send({ t: "chat.typing" })
 };

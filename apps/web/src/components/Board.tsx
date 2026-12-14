@@ -11,6 +11,7 @@ import {
 } from "react";
 import { haptic, play } from "../fx/feedback";
 import { prefersReducedMotion } from "../fx/prefs";
+import { CrossIcon } from "./icons";
 
 export type BoardMode = "edit" | "play" | "view";
 
@@ -184,7 +185,7 @@ export function Board({ cells, called, mode, canStrike = false, onStrike, onSwap
 						data-cell={i}
 						className={cls}
 						style={{ "--i": i } as CSSProperties}
-						aria-label={`${n}${struck ? ", struck" : ""}`}
+						aria-label={`${n}${struck ? ", called" : ""}`}
 						aria-pressed={mode === "edit" ? selected === i : struck}
 						disabled={mode === "view" || (mode === "play" && struck)}
 						onClick={() => onClick(i)}
@@ -193,7 +194,16 @@ export function Board({ cells, called, mode, canStrike = false, onStrike, onSwap
 						onPointerMove={onPointerMove}
 						onPointerUp={(e) => endDrag(e, false)}
 						onPointerCancel={(e) => endDrag(e, true)}>
-						<span className="cell__num">{n}</span>
+						{struck ? (
+							<>
+								<span className="cell__corner" aria-hidden>
+									{n}
+								</span>
+								<CrossIcon className="cell__x" />
+							</>
+						) : (
+							<span className="cell__num">{n}</span>
+						)}
 					</button>
 				);
 			})}

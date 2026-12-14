@@ -1,3 +1,5 @@
+import { REMATCH_WINDOW_MS } from "@bingo/shared";
+
 const num = (name: string, fallback: number) => {
 	const v = Number(process.env[name]);
 	return Number.isFinite(v) && v > 0 ? v : fallback;
@@ -23,6 +25,8 @@ export const config = {
 	seatGraceMs: num("SEAT_GRACE_MS", 5 * 60_000),
 	/** Idle rooms (nobody connected) are dropped from memory after this long. */
 	evictAfterMs: num("EVICT_AFTER_MS", 30 * 60_000),
+	/** How long undecided players get to join a rematch once someone asks for one. */
+	rematchMs: num("REMATCH_MS", REMATCH_WINDOW_MS),
 	persistDebounceMs: num("PERSIST_DEBOUNCE_MS", 250)
 };
 

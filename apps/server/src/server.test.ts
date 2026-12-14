@@ -9,7 +9,7 @@ let app: ReturnType<typeof startServer>;
 let url: string;
 
 beforeAll(() => {
-	app = startServer({ ...config, port: 0, hostname: "127.0.0.1", turnSkipMs: 150, persistDebounceMs: 10 }, new MemoryStore());
+	app = startServer({ ...config, port: 0, hostname: "127.0.0.1", turnSkipMs: 150, persistDebounceMs: 10, rematchMs: 400 }, new MemoryStore());
 	url = `ws://127.0.0.1:${app.server.port}/ws`;
 });
 afterAll(() => app.stop());
@@ -113,7 +113,7 @@ describe("websocket server", () => {
 		expect(code).toHaveLength(5);
 
 		b.send({ t: "room.check", code, rid: "r1" });
-		expect(await b.next("room.status")).toMatchObject({ available: true, rid: "r1" });
+		expect(await b.next("room.status")).toMatchObject({ available: true, rid: "r1", players: ["Ann"], maxPlayers: 4 });
 
 		b.send({ t: "room.check", code: "ZZZZZ" });
 		expect(await b.next("room.status")).toMatchObject({ available: false, reason: "no_room" });
@@ -164,8 +164,45 @@ describe("websocket server", () => {
 		expect(over!.winners.sort()).toEqual([a.playerId, b.playerId].sort());
 
 		a.send({ t: "game.again" });
+		const vote = await b.next("room.state", (m) => !!m.room.rematch?.in.length);
+		expect(vote.room.rematch!.in).toEqual([a.playerId]);
+		expect(vote.room.rematch!.msLeft).toBeGreaterThan(0);
+		b.send({ t: "game.again" });
 		const lobby = await a.next("room.state", (m) => m.room.phase === "lobby");
 		expect(lobby.room.called).toEqual([]);
+		a.close();
+		b.close();
+	});
+
+	test("rematch countdown drops whoever didn't say yes", async () => {
+		const a = await Client.connect();
+		const b = await Client.connect();
+		const { code } = await a.create("Ann");
+		await b.join(code, "Bo");
+		// Mirrored boards: Ann's first row is Bo's last, so five calls end it.
+		a.send({ t: "player.ready", board: orderedBoard() });
+		b.send({ t: "player.ready", board: orderedBoard().reverse() });
+		await a.next("board.locked");
+		await b.next("board.locked");
+		await a.next("room.state", (m) => m.room.players.every((p) => p.ready));
+		a.send({ t: "game.start" });
+		let current = a;
+		for (let n = 1; ; n++) {
+			current.send({ t: "game.strike", n });
+			const ev = await current.next("game.strike", (m) => m.n === n);
+			if (!ev.next) break;
+			current = ev.next === a.playerId ? a : b;
+		}
+		await a.next("game.over");
+
+		b.send({ t: "game.rematch" });
+		expect((await b.next("error")).code).toBe("not_host");
+		a.send({ t: "game.again" });
+		expect(await b.next("rematch.missed")).toEqual({ t: "rematch.missed", code });
+		const lobby = await a.next("room.state", (m) => m.room.phase === "lobby");
+		expect(lobby.room.players.map((p) => p.name)).toEqual(["Ann"]);
+		b.send({ t: "chat.send", text: "still here?" });
+		expect((await b.next("error")).code).toBe("not_in_room");
 		a.close();
 		b.close();
 	});

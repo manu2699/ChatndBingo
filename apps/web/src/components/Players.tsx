@@ -1,48 +1,85 @@
 import type { RoomSnapshot } from "@bingo/shared";
-import { CheckIcon, CrownIcon } from "./icons";
+import type { CSSProperties } from "react";
+import { lineCount } from "../lib/standings";
+import { CrownIcon } from "./icons";
 
-const HUES = [350, 212, 160, 40, 280, 190];
+/** Avatar colours by seat: background, then text. */
+const COLORS: [string, string][] = [
+	["var(--pink)", "var(--white)"],
+	["var(--navy)", "var(--white)"],
+	["var(--ink)", "var(--white)"],
+	["var(--mint)", "var(--ink)"],
+	["var(--gold)", "var(--ink)"],
+	["var(--sky-deep)", "var(--ink)"]
+];
 
-export function Avatar({ name, index, active, dim }: { name: string; index: number; active?: boolean; dim?: boolean }) {
+export function Avatar({ name, seat, size = 28, dim, className = "" }: { name: string; seat: number; size?: number | string; dim?: boolean; className?: string }) {
+	const [bg, fg] = COLORS[seat % COLORS.length]!;
 	return (
 		<span
-			className={`avatar${active ? " avatar--active" : ""}${dim ? " avatar--dim" : ""}`}
-			style={{ "--hue": HUES[index % HUES.length] } as React.CSSProperties}
+			className={`avatar${dim ? " avatar--dim" : ""} ${className}`}
+			style={{ "--av-bg": bg, "--av-fg": fg, "--av-size": typeof size === "number" ? `${size}px` : size } as CSSProperties}
 			aria-hidden>
 			{name.slice(0, 1).toUpperCase()}
 		</span>
 	);
 }
 
-export function Players({ room, you }: { room: RoomSnapshot; you: string | null }) {
+/** Overlapping avatars with a ready dot, for the lobby invite card. */
+export function AvatarStack({ room }: { room: RoomSnapshot }) {
+	return (
+		<ul className="stack" aria-label="Players">
+			{room.players.map((p, i) => (
+				<li key={p.id} className="stack__item" aria-label={`${p.name}${p.ready ? ", ready" : ""}`}>
+					<Avatar name={p.name} seat={i} size={26} dim={!p.connected} />
+					{p.ready && <span className="stack__ready" />}
+				</li>
+			))}
+		</ul>
+	);
+}
+
+/** Compact chips under the board on phones. */
+export function PlayerChips({ room, you }: { room: RoomSnapshot; you: string | null }) {
+	return (
+		<ul className="chips" aria-label="Lines per player">
+			{room.players.map((p, i) => (
+				<li key={p.id} className={`chip${room.turn === p.id ? " chip--turn" : ""}${p.connected ? "" : " chip--off"}`}>
+					<Avatar name={p.name} seat={i} size={26} dim={!p.connected} />
+					<span className="chip__name">{p.id === you ? "You" : p.name}</span>
+					<span className="chip__meta" aria-label={lineCount(p.lines)}>
+						{p.connected ? p.lines : "offline"}
+					</span>
+				</li>
+			))}
+		</ul>
+	);
+}
+
+/** Full player list for the desktop side panel. */
+export function PlayerList({ room, you }: { room: RoomSnapshot; you: string | null }) {
 	const playing = room.phase !== "lobby";
 	return (
-		<ul className="players" aria-label="Players">
-			{room.players.map((p, i) => {
-				const active = room.turn === p.id;
-				const won = room.winners.includes(p.id);
-				return (
-					<li key={p.id} className={`player${active ? " player--turn" : ""}${won ? " player--won" : ""}`} style={{ "--i": i } as React.CSSProperties}>
-						<Avatar name={p.name} index={i} active={active} dim={!p.connected} />
-						<span className="player__name">
-							{p.name}
-							{p.id === you && <em> (you)</em>}
-							{p.id === room.hostId && <CrownIcon className="player__crown" width={14} height={14} aria-label="host" />}
-						</span>
-						<span className="player__meta">
-							{!p.connected ? (
-								<span className="tag tag--off">offline</span>
-							) : playing ? (
-								<span className="tag">{p.lines} {p.lines === 1 ? "line" : "lines"}</span>
-							) : p.ready ? (
-								<span className="tag tag--ready"><CheckIcon width={12} height={12} /> ready</span>
-							) : (
-								<span className="tag tag--wait">choosing…</span>
-							)}
-						</span>
-					</li>
-				);
-			})}
+		<ul className="plist" aria-label="Players">
+			{room.players.map((p, i) => (
+				<li key={p.id} className={`player${room.turn === p.id ? " player--turn" : ""}${p.id === you ? " player--you" : ""}`}>
+					<Avatar name={p.name} seat={i} size={32} dim={!p.connected} />
+					<span className="player__name">
+						{p.name}
+						{p.id === room.hostId && <CrownIcon className="player__crown" width={15} height={15} aria-label="host" />}
+						{p.id === you && <span className="tag tag--you">you</span>}
+					</span>
+					{!p.connected ? (
+						<span className="pill-tag pill-tag--off">offline</span>
+					) : playing ? (
+						<span className="pill-tag">{lineCount(p.lines)}</span>
+					) : p.ready ? (
+						<span className="pill-tag pill-tag--ready">ready</span>
+					) : (
+						<span className="pill-tag pill-tag--wait">choosing</span>
+					)}
+				</li>
+			))}
 		</ul>
 	);
 }
