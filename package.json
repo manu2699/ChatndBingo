@@ -12,7 +12,7 @@
 	"scripts": {
 		"dev:server": "bun --watch apps/server/src/index.ts",
 		"dev:web": "bun --cwd apps/web run dev",
-		"build": "bun --cwd apps/web run build",
+		"build": "cd apps/web && bun --bun run build",
 		"start": "bun apps/server/src/index.ts",
 		"lint": "oxlint",
 		"lint:fix": "oxlint --fix",
