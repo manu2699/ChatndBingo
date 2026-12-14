@@ -20,6 +20,7 @@ jobs:
         with:
           bun-version: "1.4"
       - run: bun install --frozen-lockfile
+      - run: bun run lint
       - run: bun run typecheck
       - name: Unit and integration tests (memory + Redis stores)
         run: bun test
