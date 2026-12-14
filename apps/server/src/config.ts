@@ -5,9 +5,16 @@ const num = (name: string, fallback: number) => {
 	return Number.isFinite(v) && v > 0 ? v : fallback;
 };
 
+/**
+ * Interface to listen on. Only a bare host name or IP counts: hosts often set HOST to the
+ * public URL (Render's old Node services did), which is not something we can bind to.
+ */
+const bindHost = (value: string | undefined) =>
+	value && /^[\w.:-]+$/.test(value) ? value : "0.0.0.0";
+
 export const config = {
 	port: num("PORT", 10000),
-	hostname: process.env.HOST ?? "0.0.0.0",
+	hostname: bindHost(process.env.HOST),
 	redisUrl: process.env.REDIS_URL || null,
 	/** Extra origins allowed to open a WebSocket (same-origin and localhost are always allowed). */
 	allowedOrigins: (process.env.ALLOWED_ORIGINS ?? "")
