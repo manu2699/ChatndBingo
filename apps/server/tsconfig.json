@@ -1,4 +1,12 @@
 {
 	"extends": "../../tsconfig.base.json",
+	"compilerOptions": {
+		"baseUrl": ".",
+		// Resolve the workspace package from source, so the server starts even when
+		// node_modules has no workspace link (older Bun, or a host that skipped install).
+		"paths": {
+			"@bingo/shared": ["../../packages/shared/src/index.ts"]
+		}
+	},
 	"include": ["src"]
 }
