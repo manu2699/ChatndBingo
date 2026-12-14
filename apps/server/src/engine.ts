@@ -23,6 +23,15 @@ export interface PlayerState {
 	board: number[] | null;
 }
 
+export interface RematchState {
+	/** Players who voted yes, in vote order. */
+	in: string[];
+	/** Players who left after the game ended, so the vote can show them. */
+	left: { id: string; name: string }[];
+	/** When undecided players get dropped; set by the first yes vote. */
+	deadline: number | null;
+}
+
 export interface RoomState {
 	code: string;
 	phase: Phase;
@@ -33,6 +42,8 @@ export interface RoomState {
 	called: number[];
 	turn: string | null;
 	winners: string[];
+	/** Rematch vote while finished. Optional so rooms saved before it existed still load. */
+	rematch?: RematchState | null;
 	chat: ChatMessage[];
 	createdAt: number;
 	updatedAt: number;
@@ -69,6 +80,7 @@ export const createRoom = (
 		called: [],
 		turn: null,
 		winners: [],
+		rematch: null,
 		chat: [],
 		createdAt: now,
 		updatedAt: now
@@ -188,10 +200,46 @@ export const strike = (room: RoomState, playerId: string, n: unknown): StrikeRes
 	return { n, by: playerId, next: room.turn, winners };
 };
 
-export const playAgain = (room: RoomState, playerId: string) => {
+const rematchOf = (room: RoomState) => (room.rematch ??= { in: [], left: [], deadline: null });
+
+/** Vote yes for a rematch. The first vote starts the countdown for everyone else. */
+export const voteRematch = (room: RoomState, playerId: string, windowMs: number, now = Date.now()) => {
 	mustFind(room, playerId);
 	if (room.phase !== "finished") throw new GameError("bad_phase", "The game isn't over yet");
+	const r = rematchOf(room);
+	if (!r.in.includes(playerId)) r.in.push(playerId);
+	if (r.deadline === null) r.deadline = now + windowMs;
+};
+
+/** Everyone still in the room has said yes. */
+export const rematchSettled = (room: RoomState) =>
+	room.phase === "finished" &&
+	!!room.rematch &&
+	room.rematch.in.length > 0 &&
+	room.players.every((p) => room.rematch!.in.includes(p.id));
+
+/** Host only: start now with whoever is in, as long as that's a real game. */
+export const forceRematch = (room: RoomState, playerId: string) => {
+	mustFind(room, playerId);
+	if (room.hostId !== playerId) throw new GameError("not_host", "Only the host can start the rematch");
+	if (room.phase !== "finished") throw new GameError("bad_phase", "The game isn't over yet");
+	const inCount = room.rematch?.in.length ?? 0;
+	if (inCount < 2 && !rematchSettled(room)) throw new GameError("not_ready", "At least 2 players need to be in");
+};
+
+/**
+ * Move everyone who said yes to a fresh lobby. Returns the players who did not,
+ * who lose their seat.
+ */
+export const resolveRematch = (room: RoomState): PlayerState[] => {
+	const yes = new Set(room.rematch?.in ?? []);
+	const dropped = room.players.filter((p) => !yes.has(p.id));
+	room.players = room.players.filter((p) => yes.has(p.id));
+	if (room.players.length > 0 && !room.players.some((p) => p.id === room.hostId)) {
+		room.hostId = (room.players.find((p) => p.connected) ?? room.players[0]!).id;
+	}
 	resetToLobby(room);
+	return dropped;
 };
 
 const resetToLobby = (room: RoomState) => {
@@ -199,6 +247,7 @@ const resetToLobby = (room: RoomState) => {
 	room.called = [];
 	room.winners = [];
 	room.turn = null;
+	room.rematch = null;
 	for (const p of room.players) {
 		p.ready = false;
 		p.board = null;
@@ -215,6 +264,11 @@ export const removePlayer = (room: RoomState, playerId: string) => {
 	const idx = room.players.findIndex((p) => p.id === playerId);
 	if (idx === -1) return;
 	const wasTurn = room.turn === playerId;
+	if (room.phase === "finished") {
+		const r = rematchOf(room);
+		r.in = r.in.filter((id) => id !== playerId);
+		r.left.push({ id: playerId, name: room.players[idx]!.name });
+	}
 	const prevId = room.players[(idx - 1 + room.players.length) % room.players.length]!.id;
 	room.players.splice(idx, 1);
 
@@ -244,7 +298,7 @@ export const addChat = (room: RoomState, from: PlayerState | null, text: string,
 	return msg;
 };
 
-export const snapshot = (room: RoomState): RoomSnapshot => {
+export const snapshot = (room: RoomState, now = Date.now()): RoomSnapshot => {
 	const called = new Set(room.called);
 	const live = room.phase !== "lobby";
 	const players: PublicPlayer[] = room.players.map((p) => ({
@@ -262,6 +316,14 @@ export const snapshot = (room: RoomState): RoomSnapshot => {
 		players,
 		called: [...room.called],
 		turn: room.turn,
-		winners: [...room.winners]
+		winners: [...room.winners],
+		rematch:
+			room.phase === "finished" && room.rematch
+				? {
+						in: [...room.rematch.in],
+						left: room.rematch.left.map((l) => ({ ...l })),
+						msLeft: room.rematch.deadline === null ? null : Math.max(0, room.rematch.deadline - now)
+					}
+				: null
 	};
 };

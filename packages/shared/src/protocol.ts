@@ -7,6 +7,8 @@ export const MAX_CHAT_LENGTH = 300;
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 6;
 export const DEFAULT_PLAYERS = 4;
+/** How long undecided players get once someone asks for a rematch. */
+export const REMATCH_WINDOW_MS = 20_000;
 
 export type Phase = "lobby" | "playing" | "finished";
 
@@ -28,6 +30,15 @@ export interface ChatMessage {
 	at: number;
 }
 
+export interface RematchSnapshot {
+	/** Players who said yes, in the order they voted. */
+	in: string[];
+	/** Players who left the room after the game ended. */
+	left: { id: string; name: string }[];
+	/** Milliseconds until undecided players are dropped, or null before anyone votes. */
+	msLeft: number | null;
+}
+
 export interface RoomSnapshot {
 	code: string;
 	phase: Phase;
@@ -38,6 +49,8 @@ export interface RoomSnapshot {
 	called: number[];
 	turn: string | null;
 	winners: string[];
+	/** Rematch vote, only while the game is finished. */
+	rematch: RematchSnapshot | null;
 }
 
 export type ErrorCode =
@@ -67,7 +80,10 @@ export type ClientMessage =
 	| { t: "player.unready"; rid?: string }
 	| { t: "game.start"; rid?: string }
 	| { t: "game.strike"; rid?: string; n: number }
+	/** Vote yes for a rematch. */
 	| { t: "game.again"; rid?: string }
+	/** Host only: start the rematch now with whoever is in. */
+	| { t: "game.rematch"; rid?: string }
 	| { t: "chat.send"; rid?: string; text: string }
 	| { t: "chat.typing"; rid?: string }
 	| { t: "ping" };
@@ -76,7 +92,16 @@ export type ClientMessage =
 export type ServerMessage =
 	| { t: "hello"; heartbeatMs: number }
 	| { t: "session"; rid?: string; code: string; playerId: string; token: string; you: string }
-	| { t: "room.status"; rid?: string; code: string; available: boolean; reason?: "no_room" | "room_full" }
+	| {
+			t: "room.status";
+			rid?: string;
+			code: string;
+			available: boolean;
+			reason?: "no_room" | "room_full";
+			/** Names of the players already inside, when the room exists. */
+			players?: string[];
+			maxPlayers?: number;
+	  }
 	| { t: "room.state"; room: RoomSnapshot }
 	| { t: "board.locked"; board: number[] }
 	| { t: "board.unlocked" }
@@ -86,6 +111,8 @@ export type ServerMessage =
 	| { t: "chat.msg"; msg: ChatMessage }
 	| { t: "chat.typing"; from: string }
 	| { t: "left"; rid?: string }
+	/** The rematch started without you; you no longer hold a seat. */
+	| { t: "rematch.missed"; code: string }
 	| { t: "error"; rid?: string; code: ErrorCode; message: string }
 	/** Generic success reply for requests whose real effect arrives as a broadcast. */
 	| { t: "ok"; rid: string }
@@ -163,6 +190,7 @@ export const parseClientMessage = (raw: unknown): ClientMessage | null => {
 		case "player.unready":
 		case "game.start":
 		case "game.again":
+		case "game.rematch":
 		case "chat.typing":
 			return { t: o.t, rid };
 		case "player.ready":

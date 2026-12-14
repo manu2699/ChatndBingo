@@ -14,8 +14,10 @@ import {
 	checkToken,
 	createRoom,
 	findPlayer,
-	playAgain,
+	forceRematch,
+	rematchSettled,
 	removePlayer,
+	resolveRematch,
 	setConnected,
 	setReady,
 	setUnready,
@@ -23,6 +25,7 @@ import {
 	startGame,
 	strike,
 	nextTurn,
+	voteRematch,
 	type RoomState
 } from "./engine";
 import type { RoomStore } from "./store";
@@ -67,6 +70,10 @@ const SELF_REPLYING = new Set<ClientMessage["t"]>(["room.create", "room.join", "
 
 const topic = (code: string) => `room:${code}`;
 
+/** "Ann", "Ann and Bo", "Ann, Bo and Cy". */
+const listNames = (names: string[]) =>
+	names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+
 const makeCode = () => {
 	const bytes = crypto.getRandomValues(new Uint8Array(ROOM_CODE_LENGTH));
 	let out = "";
@@ -83,6 +90,7 @@ export class Hub {
 	private persistTimers = new Map<string, Timer>();
 	private skipTimers = new Map<string, Timer>(); // playerId -> turn-skip timer
 	private seatTimers = new Map<string, Timer>(); // playerId -> seat-release timer
+	private rematchTimers = new Map<string, Timer>(); // room code -> rematch deadline
 	private sweep: Timer;
 
 	constructor(
@@ -144,7 +152,7 @@ export class Hub {
 
 	async shutdown() {
 		clearInterval(this.sweep);
-		for (const t of [...this.skipTimers.values(), ...this.seatTimers.values()]) clearTimeout(t);
+		for (const t of [...this.skipTimers.values(), ...this.seatTimers.values(), ...this.rematchTimers.values()]) clearTimeout(t);
 		await Promise.all([...this.rooms.values()].map((r) => this.flush(r)));
 	}
 
@@ -175,21 +183,30 @@ export class Hub {
 				setUnready(room, playerId);
 				this.send(ws, { t: "board.unlocked" });
 				break;
-			case "game.start":
+			case "game.start": {
 				startGame(room, playerId);
+				const first = findPlayer(room, room.turn!)!;
+				this.note(room, `Game started. ${first.name} goes first.`);
 				break;
+			}
 			case "game.strike": {
 				const res = strike(room, playerId, msg.n);
 				this.publish(topic(room.code), JSON.stringify({ t: "game.strike", by: res.by, n: res.n, next: res.next }));
 				if (res.winners.length) {
 					this.publish(topic(room.code), JSON.stringify({ t: "game.over", winners: res.winners }));
+					const names = res.winners.map((id) => findPlayer(room, id)!.name);
+					this.note(room, `${listNames(names)} made BINGO in ${room.called.length} calls.`);
 				}
 				break;
 			}
 			case "game.again":
-				playAgain(room, playerId);
-				for (const p of room.players) this.sockets.get(p.id)?.send(JSON.stringify({ t: "board.unlocked" }));
+				voteRematch(room, playerId, this.cfg.rematchMs);
+				if (rematchSettled(room)) return this.finishRematch(room);
+				this.armRematchTimer(room);
 				break;
+			case "game.rematch":
+				forceRematch(room, playerId);
+				return this.finishRematch(room);
 			case "chat.send": {
 				if (!ws.data.chat.take()) throw new GameError("rate_limited", "You're sending messages too fast");
 				const from = findPlayer(room, playerId)!;
@@ -232,6 +249,7 @@ export class Hub {
 			this.armSeatTimer(stored, p.id);
 		}
 		this.rooms.set(code, stored);
+		this.armRematchTimer(stored);
 		return stored;
 	}
 
@@ -240,7 +258,8 @@ export class Hub {
 		const base = { t: "room.status", rid: msg.rid, code: msg.code } as const;
 		if (!room) return this.send(ws, { ...base, available: false, reason: "no_room" });
 		const open = room.phase === "lobby" && room.players.length < room.maxPlayers;
-		this.send(ws, open ? { ...base, available: true } : { ...base, available: false, reason: "room_full" });
+		const who = { players: room.players.map((p) => p.name), maxPlayers: room.maxPlayers };
+		this.send(ws, open ? { ...base, ...who, available: true } : { ...base, ...who, available: false, reason: "room_full" });
 	}
 
 	private async createRoom(ws: Socket, msg: Extract<ClientMessage, { t: "room.create" }>) {
@@ -272,12 +291,12 @@ export class Hub {
 		if (!room) throw new GameError("no_room", `No room called ${msg.code}`);
 		this.detach(ws);
 		const player = addPlayer(room, msg.name);
+		// Tell the room before subscribing, so the joiner gets this line once, in their history.
+		this.note(room, `${player.name} joined the room.`);
 		this.attach(ws, room, player.id);
-		addChat(room, null, `${player.name} joined the room.`);
 		this.session(ws, room, player, msg.rid);
 		room.updatedAt = Date.now();
 		this.broadcastState(room);
-		this.publish(topic(room.code), JSON.stringify({ t: "chat.msg", msg: room.chat.at(-1) }));
 		this.persist(room, true);
 	}
 
@@ -311,14 +330,44 @@ export class Hub {
 		this.sockets.delete(playerId);
 		removePlayer(room, playerId);
 		if (room.players.length === 0) {
+			this.clearRematchTimer(room.code);
 			this.rooms.delete(room.code);
 			clearTimeout(this.persistTimers.get(room.code));
 			this.persistTimers.delete(room.code);
 			void this.store.remove(room.code);
 			return;
 		}
-		const msg = addChat(room, null, note);
+		this.note(room, note);
+		// Whoever was still deciding just left, and everyone else already said yes.
+		if (rematchSettled(room)) return this.finishRematch(room);
+		this.broadcastState(room);
+		this.persist(room, true);
+	}
+
+	/** Post a system line to the room's chat. */
+	private note(room: RoomState, text: string) {
+		const msg = addChat(room, null, text);
 		this.publish(topic(room.code), JSON.stringify({ t: "chat.msg", msg }));
+	}
+
+	/** Start the rematch: yes voters get a fresh lobby, everyone else loses their seat. */
+	private finishRematch(room: RoomState) {
+		this.clearRematchTimer(room.code);
+		const dropped = resolveRematch(room);
+		for (const p of dropped) {
+			this.clearTimers(p.id);
+			const ws = this.sockets.get(p.id);
+			this.sockets.delete(p.id);
+			if (!ws) continue;
+			ws.unsubscribe(topic(room.code));
+			ws.data.code = undefined;
+			ws.data.playerId = undefined;
+			this.send(ws, { t: "rematch.missed", code: room.code });
+		}
+		const missing = dropped.map((p) => p.name);
+		this.note(room, missing.length ? `Rematch! ${listNames(missing)} didn't make it in time.` : "Rematch! Everyone gets a fresh board.");
+		for (const p of room.players) this.sockets.get(p.id)?.send(JSON.stringify({ t: "board.unlocked" }));
+		room.updatedAt = Date.now();
 		this.broadcastState(room);
 		this.persist(room, true);
 	}
@@ -374,6 +423,31 @@ export class Hub {
 		clearTimeout(this.seatTimers.get(playerId));
 		this.skipTimers.delete(playerId);
 		this.seatTimers.delete(playerId);
+	}
+
+	private clearRematchTimer(code: string) {
+		clearTimeout(this.rematchTimers.get(code));
+		this.rematchTimers.delete(code);
+	}
+
+	/** When the rematch countdown runs out, start with whoever said yes. */
+	private armRematchTimer(room: RoomState) {
+		const deadline = room.rematch?.deadline;
+		if (room.phase !== "finished" || deadline == null || this.rematchTimers.has(room.code)) return;
+		const timer = setTimeout(() => {
+			this.rematchTimers.delete(room.code);
+			if (this.rooms.get(room.code) !== room || room.phase !== "finished" || !room.rematch) return;
+			if (room.rematch.in.length === 0) {
+				// Everyone who asked has since left; wait for a fresh vote.
+				room.rematch.deadline = null;
+				this.broadcastState(room);
+				this.persist(room);
+				return;
+			}
+			this.finishRematch(room);
+		}, Math.max(0, deadline - Date.now()));
+		timer.unref?.();
+		this.rematchTimers.set(room.code, timer);
 	}
 
 	/** If the player whose turn it is stays offline, pass the turn on. */
