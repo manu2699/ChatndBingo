@@ -1,4 +1,4 @@
-import { isValidBoard, isValidCall } from "./board";
+import { isBoardSize, isValidBoard, isValidCall, type BoardSize } from "./board";
 
 export const ROOM_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 export const ROOM_CODE_LENGTH = 5;
@@ -44,6 +44,8 @@ export interface RoomSnapshot {
 	phase: Phase;
 	hostId: string;
 	maxPlayers: number;
+	/** Board is size x size. 5 plays BINGO, 7 plays BINNGOO. */
+	size: BoardSize;
 	players: PublicPlayer[];
 	/** Numbers called so far, in order. */
 	called: number[];
@@ -71,7 +73,7 @@ export type ErrorCode =
 
 /** Messages the client sends. `rid` is echoed back on the reply. */
 export type ClientMessage =
-	| { t: "room.create"; rid?: string; name: string; maxPlayers?: number }
+	| { t: "room.create"; rid?: string; name: string; maxPlayers?: number; size?: BoardSize }
 	| { t: "room.join"; rid?: string; code: string; name: string }
 	| { t: "room.resume"; rid?: string; code: string; playerId: string; token: string }
 	| { t: "room.check"; rid?: string; code: string }
@@ -101,6 +103,7 @@ export type ServerMessage =
 			/** Names of the players already inside, when the room exists. */
 			players?: string[];
 			maxPlayers?: number;
+			size?: BoardSize;
 	  }
 	| { t: "room.state"; room: RoomSnapshot }
 	| { t: "board.locked"; board: number[] }
@@ -169,7 +172,12 @@ export const parseClientMessage = (raw: unknown): ClientMessage | null => {
 				}
 				maxPlayers = o.maxPlayers as number;
 			}
-			return { t: "room.create", rid, name, maxPlayers };
+			let size: BoardSize | undefined;
+			if (o.size !== undefined) {
+				if (!isBoardSize(o.size)) return null;
+				size = o.size;
+			}
+			return { t: "room.create", rid, name, maxPlayers, size };
 		}
 		case "room.join": {
 			const code = normalizeCode(o.code);

@@ -903,7 +903,7 @@
 
 .board {
 	display: grid;
-	grid-template-columns: repeat(5, minmax(0, 1fr));
+	grid-template-columns: repeat(var(--n, 5), minmax(0, 1fr));
 	gap: 8px;
 }
 
@@ -929,6 +929,28 @@
 }
 .cell:disabled {
 	cursor: default;
+}
+/* 7x7: same panel, 49 smaller tiles. */
+.board--n7 {
+	gap: 4px;
+}
+.board--n7 .cell {
+	border-radius: 8px;
+	border-width: 1px;
+	font-size: clamp(11px, 1.8dvh, 15px);
+	box-shadow: 0 2px 0 var(--ink);
+}
+.board--n7 .cell__corner {
+	top: 1px;
+	left: 3px;
+	font-size: 8px;
+}
+.letters[style*="--n: 7"] {
+	gap: 4px;
+}
+.letters[style*="--n: 7"] .letters__l {
+	font-size: 14px;
+	border-radius: 7px;
 }
 .board--edit .cell {
 	cursor: grab;
@@ -995,7 +1017,7 @@
 /* BINGO letters line up with the board columns. */
 .letters {
 	display: grid;
-	grid-template-columns: repeat(5, minmax(0, 1fr));
+	grid-template-columns: repeat(var(--n, 5), minmax(0, 1fr));
 	gap: 8px;
 }
 .letters__l {

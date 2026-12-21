@@ -102,8 +102,8 @@ export const usePlay = () => {
 		myTurn,
 		turnPlayer: room.players.find((p) => p.id === room.turn),
 		last: room.called.at(-1),
-		lit: litLetters(me?.lines ?? 0),
-		cells: board ?? orderedBoard(),
+		lit: litLetters(me?.lines ?? 0, room.size),
+		cells: board ?? orderedBoard(room.size),
 		strike: (n: number) => void run(() => actions.strike(n))
 	};
 };

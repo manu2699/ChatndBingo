@@ -1,6 +1,6 @@
 # 💬 Chat & Bingo
 
-Play Bingo online with friends, with live chat. Rooms of 2–6 players (4 by default), reconnect-safe, built to fit [Render](https://render.com)'s free tier.
+Play Bingo online with friends, with live chat. Rooms of 2–6 players (4 by default), on a classic 5×5 board (first to 5 lines spells BINGO) or a bigger 7×7 board (first to 7 lines spells BINNGOO), picked when the room is created. Reconnect-safe, built to fit [Render](https://render.com)'s free tier.
 
 ## Stack
 
@@ -22,6 +22,7 @@ docs/            Revamp plan
 ## How it works
 
 - **Server-authoritative.** Players submit their board when they hit *Ready*; after that the server validates every strike, keeps turn order, counts lines and decides the winner (ties are possible). Boards are never sent to other players.
+- **Board size** is chosen by the host at creation (`room.create` takes `size: 5 | 7`, default 5) and fixed for the room, rematches included. The server validates boards (1..size²) and calls against it; rooms saved before 7×7 existed load as 5×5.
 - **Rooms** are identified by a 5-character code. Hot state lives in memory; the room is saved to Redis on changes with a 2 h sliding TTL and lazily reloaded after a restart or when Render wakes the service.
 - **Sessions.** Joining returns a `{playerId, token}` stored in `localStorage`. Reloading, switching networks or a server restart resumes the same seat; a player who stays offline during their turn is skipped after 15 s, and loses the seat after 5 min.
 - **Free-tier friendly.** Redis is written on transitions only (not per chat message or typing event), idle rooms are evicted, rooms/connections are capped, sockets are rate-limited, and the client shows an honest "waking the server" state during cold starts.

@@ -27,6 +27,19 @@ describe("protocol", () => {
 		expect(p({ t: "room.create", name: "a", maxPlayers: 6 })).not.toBeNull();
 	});
 
+	test("room.create accepts only 5 or 7 as the board size", () => {
+		expect(p({ t: "room.create", name: "a", size: 7 })).toMatchObject({ size: 7 });
+		expect(p({ t: "room.create", name: "a", size: 5 })).toMatchObject({ size: 5 });
+		expect(p({ t: "room.create", name: "a", size: 6 })).toBeNull();
+		expect(p({ t: "room.create", name: "a", size: "7" })).toBeNull();
+	});
+
+	test("7x7 boards and calls up to 49 parse", () => {
+		expect(p({ t: "player.ready", board: orderedBoard(7) })).not.toBeNull();
+		expect(p({ t: "game.strike", n: 49 })).not.toBeNull();
+		expect(p({ t: "game.strike", n: 50 })).toBeNull();
+	});
+
 	test("room codes are case-insensitive and alphabet-checked", () => {
 		expect(normalizeCode("abcde")).toBe("ABCDE");
 		expect(normalizeCode("ABCD")).toBeNull();

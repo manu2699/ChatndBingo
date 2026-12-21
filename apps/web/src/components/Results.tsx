@@ -1,4 +1,4 @@
-import type { RoomSnapshot } from "@bingo/shared";
+import { specFor, type RoomSnapshot } from "@bingo/shared";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState, type CSSProperties } from "react";
 import { joinNames, lineCount, ordinal, standings, type Standing } from "../lib/standings";
@@ -22,7 +22,7 @@ export function ResultHero({ room, you }: { room: RoomSnapshot; you: string | nu
 		return (
 			<section className="hero hero--win" aria-live="polite">
 				<span className="eyebrow">GAME OVER · {calls} CALLS</span>
-				<h1 className="hero__title hero__title--bingo">BINGO!</h1>
+				<h1 className="hero__title hero__title--bingo">{specFor(room.size).letters.join("")}!</h1>
 				<p className="hero__sub hero__sub--strong">{winners.length > 1 ? `You tied with ${winnerNames}` : "You win this round"}</p>
 			</section>
 		);
@@ -44,7 +44,7 @@ export function ResultHero({ room, you }: { room: RoomSnapshot; you: string | nu
 			</span>
 			<h1 className="hero__title">You came {ordinal(me?.rank ?? rows.length)}</h1>
 			<p className="hero__sub">
-				{me && me.lines === Math.min(best, 5) - 1 ? `One line off. ${winnerNames} got there first.` : `${winnerNames} made BINGO in ${calls} calls.`}
+				{me && me.lines === Math.min(best, specFor(room.size).linesToWin) - 1 ? `One line off. ${winnerNames} got there first.` : `${winnerNames} made ${specFor(room.size).letters.join("")} in ${calls} calls.`}
 			</p>
 		</section>
 	);

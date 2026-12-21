@@ -1,6 +1,7 @@
 import {
 	orderedBoard,
 	randomBoard,
+	type BoardSize,
 	type ChatMessage,
 	type RoomSnapshot,
 	type ServerMessage
@@ -107,7 +108,12 @@ const handle = (m: ServerMessage) => {
 		case "room.state": {
 			const prev = get().room;
 			const ms = m.room.rematch?.msLeft;
-			set({ room: m.room, rematchDeadline: ms == null ? null : Date.now() + ms });
+			set((s) => ({
+				room: m.room,
+				rematchDeadline: ms == null ? null : Date.now() + ms,
+				// The draft board follows the room's size (the lobby may be 5x5 or 7x7).
+				draft: !s.board && s.draft.length !== m.room.size ** 2 ? orderedBoard(m.room.size) : s.draft
+			}));
 			if (prev) announcePresence(prev, m.room);
 			break;
 		}
@@ -194,9 +200,9 @@ export const actions = {
 		saveName(name);
 	},
 
-	async createRoom(name: string, maxPlayers?: number) {
+	async createRoom(name: string, maxPlayers?: number, size?: BoardSize) {
 		actions.setName(name);
-		const res = await need().request({ t: "room.create", name, maxPlayers });
+		const res = await need().request({ t: "room.create", name, maxPlayers, size });
 		return res.t === "session" ? res.code : null;
 	},
 
@@ -221,7 +227,7 @@ export const actions = {
 	},
 
 	randomize() {
-		set({ draft: randomBoard() });
+		set({ draft: randomBoard(get().room?.size) });
 	},
 
 	setChatVisible(visible: boolean) {
@@ -229,7 +235,7 @@ export const actions = {
 	},
 
 	reset() {
-		set({ draft: orderedBoard() });
+		set({ draft: orderedBoard(get().room?.size) });
 	},
 
 	swap(a: number, b: number) {

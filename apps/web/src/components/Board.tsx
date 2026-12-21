@@ -1,4 +1,4 @@
-import { LINES, SIZE, completedLines } from "@bingo/shared";
+import { DEFAULT_BOARD_SIZE, completedLines, linesFor, sizeOfBoard } from "@bingo/shared";
 import {
 	useCallback,
 	useLayoutEffect,
@@ -29,6 +29,7 @@ interface Props {
 const DRAG_THRESHOLD = 6;
 
 export function Board({ cells, called, mode, canStrike = false, onStrike, onSwap }: Props) {
+	const SIZE = sizeOfBoard(cells) ?? DEFAULT_BOARD_SIZE;
 	const refs = useRef<(HTMLButtonElement | null)[]>([]);
 	const rects = useRef(new Map<number, DOMRect>());
 	const [selected, setSelected] = useState<number | null>(null);
@@ -41,9 +42,9 @@ export function Board({ cells, called, mode, canStrike = false, onStrike, onSwap
 	const last = called.length ? called[called.length - 1] : null;
 	const inLine = useMemo(() => {
 		const out = new Set<number>();
-		for (const li of completedLines(cells, calledSet)) for (const c of LINES[li]!) out.add(c);
+		for (const li of completedLines(cells, calledSet)) for (const c of linesFor(SIZE)[li]!) out.add(c);
 		return out;
-	}, [cells, calledSet]);
+	}, [cells, calledSet, SIZE]);
 
 	// FLIP: when cells change order (randomize / swap) glide each tile from where it was.
 	useLayoutEffect(() => {
@@ -157,10 +158,14 @@ export function Board({ cells, called, mode, canStrike = false, onStrike, onSwap
 		const r = Math.min(SIZE - 1, Math.max(0, row + delta[0]));
 		const c = Math.min(SIZE - 1, Math.max(0, col + delta[1]));
 		refs.current[r * SIZE + c]?.focus();
-	}, []);
+	}, [SIZE]);
 
 	return (
-		<div className={`board board--${mode}`} role="group" aria-label="Bingo board">
+		<div
+			className={`board board--${mode} board--n${SIZE}`}
+			style={{ "--n": SIZE } as CSSProperties}
+			role="group"
+			aria-label="Bingo board">
 			{cells.map((n, i) => {
 				const struck = calledSet.has(n);
 				const cls = [

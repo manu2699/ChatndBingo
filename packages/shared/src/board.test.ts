@@ -1,20 +1,56 @@
 import { describe, expect, test } from "bun:test";
 import {
-	LINES,
 	completedLines,
 	countLines,
 	hasBingo,
 	isValidBoard,
+	linesFor,
 	litLetters,
 	orderedBoard,
 	randomBoard,
-	shuffle
+	shuffle,
+	specFor
 } from "./board";
 
 describe("board", () => {
 	test("has 12 lines of 5 distinct cells", () => {
-		expect(LINES).toHaveLength(12);
-		for (const line of LINES) expect(new Set(line).size).toBe(5);
+		expect(linesFor(5)).toHaveLength(12);
+		for (const line of linesFor(5)) expect(new Set(line).size).toBe(5);
+	});
+
+	test("a 7x7 board has 16 lines of 7 distinct cells", () => {
+		expect(linesFor(7)).toHaveLength(16);
+		for (const line of linesFor(7)) expect(new Set(line).size).toBe(7);
+	});
+
+	test("7x7 boards are permutations of 1..49 and are not valid 5x5 boards", () => {
+		const b = randomBoard(7);
+		expect(b).toHaveLength(49);
+		expect(isValidBoard(b)).toBe(true);
+		expect(isValidBoard(b, 7)).toBe(true);
+		expect(isValidBoard(b, 5)).toBe(false);
+		expect(isValidBoard(orderedBoard(5), 7)).toBe(false);
+		expect(isValidBoard([...orderedBoard(7).slice(0, 48), 50])).toBe(false);
+	});
+
+	test("7x7 counts rows, columns and diagonals", () => {
+		const board = orderedBoard(7);
+		expect(countLines(board, new Set([1, 2, 3, 4, 5, 6, 7]))).toBe(1);
+		expect(countLines(board, new Set([1, 8, 15, 22, 29, 36, 43]))).toBe(1);
+		expect(countLines(board, new Set([1, 9, 17, 25, 33, 41, 49]))).toBe(1);
+		expect(countLines(board, new Set([7, 13, 19, 25, 31, 37, 43]))).toBe(1);
+	});
+
+	test("7x7 bingo needs seven lines and spells BINNGOO", () => {
+		expect(specFor(7).letters.join("")).toBe("BINNGOO");
+		const board = orderedBoard(7);
+		const rows = new Set(Array.from({ length: 42 }, (_, i) => i + 1)); // rows 0-5
+		expect(countLines(board, rows)).toBe(6);
+		expect(hasBingo(board, rows)).toBe(false);
+		rows.add(43); // finishes column 0, the anti-diagonal and row 6's first cell only
+		expect(countLines(board, rows)).toBe(8);
+		expect(hasBingo(board, rows)).toBe(true);
+		expect(litLetters(12, 7)).toBe(7);
 	});
 
 	test("randomBoard is a permutation of 1..25", () => {
@@ -32,6 +68,7 @@ describe("board", () => {
 		expect(isValidBoard(null)).toBe(false);
 		expect(isValidBoard([1, 2, 3])).toBe(false);
 		expect(isValidBoard(Array(25).fill(1))).toBe(false);
+		expect(isValidBoard(Array(49).fill(1))).toBe(false);
 		expect(isValidBoard([...orderedBoard().slice(0, 24), 26])).toBe(false);
 		expect(isValidBoard([...orderedBoard().slice(0, 24), 1.5])).toBe(false);
 	});

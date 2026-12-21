@@ -21,6 +21,7 @@ import {
 	setConnected,
 	setReady,
 	setUnready,
+	sizeOf,
 	snapshot,
 	startGame,
 	strike,
@@ -258,7 +259,7 @@ export class Hub {
 		const base = { t: "room.status", rid: msg.rid, code: msg.code } as const;
 		if (!room) return this.send(ws, { ...base, available: false, reason: "no_room" });
 		const open = room.phase === "lobby" && room.players.length < room.maxPlayers;
-		const who = { players: room.players.map((p) => p.name), maxPlayers: room.maxPlayers };
+		const who = { players: room.players.map((p) => p.name), maxPlayers: room.maxPlayers, size: sizeOf(room) };
 		this.send(ws, open ? { ...base, ...who, available: true } : { ...base, ...who, available: false, reason: "room_full" });
 	}
 
@@ -277,7 +278,7 @@ export class Hub {
 		}
 		if (!code) throw new GameError("server_busy", "Couldn't allocate a room, try again");
 
-		const { room, host } = createRoom(code, msg.name, msg.maxPlayers);
+		const { room, host } = createRoom(code, msg.name, msg.maxPlayers, Date.now(), msg.size);
 		this.rooms.set(code, room);
 		addChat(room, null, `Welcome ${host.name}! Share the room code ${code} with your friends.`);
 		this.attach(ws, room, host.id);

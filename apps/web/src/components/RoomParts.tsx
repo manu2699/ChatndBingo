@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import type { ReactNode } from "react";
 import type { Lobby, Over, Play } from "../hooks/room";
+import { specFor } from "@bingo/shared";
 import { BingoLetters } from "./BingoLetters";
 import { Board } from "./Board";
 import { CheckIcon, ReplayIcon, ShuffleIcon } from "./icons";
@@ -36,7 +37,7 @@ export function InviteCard({ l }: { l: Lobby }) {
 				<div className="invite__meta">
 					<AvatarStack room={room} />
 					<span>
-						{room.players.length} of {room.maxPlayers} · <strong>{l.readyCount} ready</strong>
+						{room.size}×{room.size} · {room.players.length} of {room.maxPlayers} · <strong>{l.readyCount} ready</strong>
 					</span>
 				</div>
 			</div>
@@ -129,8 +130,8 @@ export function TurnBanner({ p, hint }: { p: Play; hint: string }) {
 
 export function PlayBoard({ p }: { p: Play }) {
 	return (
-		<div className={`board-panel board-panel--play${p.myTurn ? " board-panel--live" : ""}`} role="group" aria-label={`Bingo board, ${p.lit} of 5 letters`}>
-			<BingoLetters lit={p.lit} />
+		<div className={`board-panel board-panel--play${p.myTurn ? " board-panel--live" : ""}`} role="group" aria-label={`Bingo board, ${p.lit} of ${specFor(p.room.size).letters.length} letters`}>
+			<BingoLetters lit={p.lit} size={p.room.size} />
 			<Board cells={p.cells} called={p.room.called} mode="play" canStrike={p.myTurn} onStrike={p.strike} />
 		</div>
 	);

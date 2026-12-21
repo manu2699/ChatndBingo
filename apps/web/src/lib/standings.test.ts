@@ -6,6 +6,7 @@ const room = (lines: number[], winners: number[]): RoomSnapshot => ({
 	code: "ABCDE",
 	phase: "finished",
 	hostId: "p0",
+	size: 5,
 	maxPlayers: 4,
 	players: lines.map((l, i) => ({ id: `p${i}`, name: `P${i}`, ready: false, connected: true, lines: l })),
 	called: [],

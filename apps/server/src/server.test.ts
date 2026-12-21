@@ -70,8 +70,8 @@ class Client {
 		});
 	}
 
-	async create(name: string) {
-		this.send({ t: "room.create", name });
+	async create(name: string, size?: 5 | 7) {
+		this.send({ t: "room.create", name, size });
 		const s = await this.next("session");
 		Object.assign(this, { playerId: s.playerId, token: s.token, code: s.code });
 		return s;
@@ -124,6 +124,37 @@ describe("websocket server", () => {
 
 		b.send({ t: "room.join", code, name: "Ann" });
 		expect((await b.next("error")).code).toBe("name_taken");
+		a.close();
+		b.close();
+	});
+
+	test("a 7x7 room plays to seven lines with 49 numbers", async () => {
+		const a = await Client.connect();
+		const b = await Client.connect();
+		const { code } = await a.create("Ann", 7);
+		b.send({ t: "room.check", code });
+		expect(await b.next("room.status")).toMatchObject({ available: true, size: 7 });
+		await b.join(code, "Bo");
+
+		a.send({ t: "player.ready", board: orderedBoard(5) });
+		expect((await a.next("error")).code).toBe("bad_board");
+		a.send({ t: "player.ready", board: orderedBoard(7) });
+		await a.next("board.locked");
+		b.send({ t: "player.ready", board: orderedBoard(7) });
+		await b.next("board.locked");
+		a.send({ t: "game.start" });
+		const playing = await a.next("room.state", (m) => m.room.phase === "playing");
+		expect(playing.room.size).toBe(7);
+
+		let current = a;
+		let over: Extract<ServerMessage, { t: "game.over" }> | undefined;
+		for (let n = 1; n <= 49 && !over; n++) {
+			current.send({ t: "game.strike", n });
+			const ev = await current.next("game.strike", (m) => m.n === n);
+			if (n >= 43) over = await current.next("game.over");
+			else current = ev.next === a.playerId ? a : b;
+		}
+		expect(over!.winners.sort()).toEqual([a.playerId, b.playerId].sort());
 		a.close();
 		b.close();
 	});

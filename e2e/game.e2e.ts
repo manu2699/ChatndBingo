@@ -67,6 +67,26 @@ const startGame = async (host: Page, guest: Page) => {
 };
 
 describe("browser e2e", () => {
+	test("7x7 room: pick the size at creation, get 49 tiles and BINNGOO letters", async () => {
+		const a = await player("Ann");
+		const b = await player("Bo");
+		await a.page.goto(base);
+		await a.page.locator(".field__input").first().fill("Ann");
+		await a.page.getByRole("radio", { name: /7×7/ }).click();
+		await a.page.getByRole("button", { name: "Create room" }).click();
+		await a.page.waitForURL(/\/room\/[A-Z0-9]{5}$/);
+		await a.page.waitForSelector(".board--n7");
+		expect(await a.page.locator(".board .cell").count()).toBe(49);
+		const code = a.page.url().split("/").pop()!;
+		await joinRoom(b.page, code, "Bo");
+		expect(await b.page.locator(".board .cell").count()).toBe(49);
+		await startGame(a.page, b.page);
+		expect(await a.page.locator(".letters__l").allTextContents()).toEqual(["B", "I", "N", "N", "G", "O", "O"]);
+		expect(a.errors.concat(b.errors)).toEqual([]);
+		await a.ctx.close();
+		await b.ctx.close();
+	});
+
 	test("two players: create, join, chat, play to a win, play again", async () => {
 		const a = await player("ann");
 		const b = await player("bo");

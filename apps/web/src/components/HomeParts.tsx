@@ -1,4 +1,4 @@
-import { MAX_NAME_LENGTH, MAX_PLAYERS, MIN_PLAYERS, ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH } from "@bingo/shared";
+import { BOARD_SIZES, MAX_NAME_LENGTH, MAX_PLAYERS, MIN_PLAYERS, ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH, specFor } from "@bingo/shared";
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
@@ -57,6 +57,25 @@ export function CreateFields({ f }: { f: CreateForm }) {
 						<PlusIcon width={18} height={18} />
 					</button>
 				</div>
+			</div>
+			<div className="field">
+				<span className="field__label">Board</span>
+				<div className="tabs" role="radiogroup" aria-label="Board size">
+					{BOARD_SIZES.map((n) => {
+						const on = f.board === n;
+						return (
+							<button key={n} type="button" role="radio" aria-checked={on} className="tabs__tab" onClick={() => f.setBoard(n)}>
+								{on && <motion.span layoutId="board-size-pill" className="tabs__pill" transition={{ type: "spring", stiffness: 500, damping: 38 }} />}
+								<span className="tabs__label">
+									{n}×{n} · {specFor(n).letters.join("")}
+								</span>
+							</button>
+						);
+					})}
+				</div>
+				<span className="field__hint">
+					{f.board === 7 ? "49 numbers. First to complete 7 lines wins." : "25 numbers. First to complete 5 lines wins."}
+				</span>
 			</div>
 			<FormError text={f.error} />
 		</>

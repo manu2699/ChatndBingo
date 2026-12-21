@@ -106,6 +106,37 @@ describe("play", () => {
 		expect(code(() => strike(room, bo.id, 22))).toBe("bad_phase");
 	});
 
+	test("a 7x7 room needs a 49-number board and seven lines", () => {
+		const { room, host } = createRoom("ABCDE", "Ann", 4, Date.now(), 7);
+		const bo = addPlayer(room, "Bo");
+		expect(code(() => setReady(room, host.id, orderedBoard(5)))).toBe("bad_board");
+		setReady(room, host.id, orderedBoard(7));
+		setReady(room, bo.id, orderedBoard(7).reverse());
+		startGame(room, host.id);
+		expect(snapshot(room).size).toBe(7);
+		expect(code(() => strike(room, host.id, 50))).toBe("bad_message");
+
+		// Ann's board is 1..49 row-major: rows 0-5 are 1..42 (six lines), then 43 adds column 0 and the anti-diagonal.
+		let turn = host.id;
+		let last;
+		for (let n = 1; n <= 43; n++) {
+			last = strike(room, turn, n);
+			if (n < 43) {
+				expect(last.winners).toEqual([]);
+				turn = last.next!;
+			}
+		}
+		expect(last!.winners).toContain(host.id);
+		expect(room.phase).toBe("finished");
+	});
+
+	test("rooms saved before 7x7 existed load as 5x5", () => {
+		const { room, host } = createRoom("ABCDE", "Ann");
+		delete room.size;
+		expect(snapshot(room).size).toBe(5);
+		setReady(room, host.id, orderedBoard(5));
+	});
+
 	test("ties are possible when one call completes several players", () => {
 		const { room, players } = lobby();
 		setReady(room, players[0]!.id, orderedBoard());
