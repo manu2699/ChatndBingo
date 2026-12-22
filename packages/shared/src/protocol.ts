@@ -7,7 +7,7 @@ export const MAX_NAME_LENGTH = 16;
 export const MAX_CHAT_LENGTH = 300;
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 6;
-export const DEFAULT_PLAYERS = 4;
+export const DEFAULT_PLAYERS = 2;
 /** How long undecided players get once someone asks for a rematch. */
 export const REMATCH_WINDOW_MS = 20_000;
 

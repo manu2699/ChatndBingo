@@ -25,7 +25,7 @@ import {
 const reversed = () => orderedBoard().reverse();
 
 const lobby = (names = ["Ann", "Bo"]) => {
-	const { room, host } = createRoom("ABCDE", names[0]!);
+	const { room, host } = createRoom("ABCDE", names[0]!, 6);
 	const players = [host, ...names.slice(1).map((n) => addPlayer(room, n))];
 	return { room, players };
 };

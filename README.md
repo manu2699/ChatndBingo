@@ -1,6 +1,6 @@
 # 💬 Chat & Bingo
 
-Play Bingo online with friends, with live chat. Rooms of 2–6 players (4 by default), on a classic 5×5 board (first to 5 lines spells BINGO) or a bigger 7×7 board (first to 7 lines spells BINNGOO), picked when the room is created. Reconnect-safe, built to fit [Render](https://render.com)'s free tier.
+Play Bingo online with friends, with live chat. Rooms of 2–6 players (2 by default), on a classic 5×5 board (first to 5 lines spells BINGO) or a bigger 7×7 board (first to 7 lines spells BINNGOO), picked when the room is created. Reconnect-safe, built to fit [Render](https://render.com)'s free tier.
 
 ## Stack
 

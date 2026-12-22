@@ -113,7 +113,7 @@ describe("websocket server", () => {
 		expect(code).toHaveLength(5);
 
 		b.send({ t: "room.check", code, rid: "r1" });
-		expect(await b.next("room.status")).toMatchObject({ available: true, rid: "r1", players: ["Ann"], maxPlayers: 4 });
+		expect(await b.next("room.status")).toMatchObject({ available: true, rid: "r1", players: ["Ann"], maxPlayers: 2 });
 
 		b.send({ t: "room.check", code: "ZZZZZ" });
 		expect(await b.next("room.status")).toMatchObject({ available: false, reason: "no_room" });
