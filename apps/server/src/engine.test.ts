@@ -146,6 +146,7 @@ describe("play", () => {
 	test.each([
 		["x", [1, 7, 13, 19, 25, 5, 9, 17, 21]],
 		["frame", [1, 2, 3, 4, 5, 6, 10, 11, 15, 16, 20, 21, 22, 23, 24, 25]],
+		["plus", [3, 8, 11, 12, 13, 14, 15, 18, 23]],
 		["t", [1, 2, 3, 4, 5, 8, 13, 18, 23]],
 		["l", [1, 6, 11, 16, 21, 22, 23, 24, 25]]
 	] as [Pattern, number[]][])("the %s pattern wins only once its whole shape is struck", (pattern, cells) => {

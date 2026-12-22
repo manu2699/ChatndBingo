@@ -5,10 +5,11 @@ import { DEFAULT_BOARD_SIZE, countLines, sizeOfBoard, specFor, type Board, type 
  * - lines ("Classic", the default): complete N lines (rows, columns, diagonals) on an N×N board.
  * - frame: cover the whole outer edge (top and bottom rows, left and right columns).
  * - x: both diagonals.
+ * - plus: the middle row plus the middle column.
  * - t: the top row plus the middle column.
  * - l: the left column plus the bottom row.
  */
-export const PATTERNS = ["lines", "frame", "x", "t", "l"] as const;
+export const PATTERNS = ["lines", "frame", "x", "plus", "t", "l"] as const;
 export type Pattern = (typeof PATTERNS)[number];
 export const DEFAULT_PATTERN: Pattern = "lines";
 
@@ -18,6 +19,7 @@ export const PATTERN_LABELS: Record<Pattern, string> = {
 	lines: "Classic",
 	frame: "Frame",
 	x: "X",
+	plus: "Plus",
 	t: "T",
 	l: "L"
 };
@@ -31,6 +33,8 @@ export const patternHelp = (pattern: Pattern, size: BoardSize = DEFAULT_BOARD_SI
 			return "Cover the whole outer edge of the board.";
 		case "x":
 			return "Cover both diagonals.";
+		case "plus":
+			return "Cover the middle row and the middle column.";
 		case "t":
 			return "Cover the top row and the middle column.";
 		case "l":
@@ -43,14 +47,24 @@ const shapeCells = (pattern: Exclude<Pattern, "lines">, n: number): number[] => 
 	const mid = (n - 1) / 2;
 	for (let r = 0; r < n; r++) {
 		for (let c = 0; c < n; c++) {
-			const hit =
-				pattern === "frame"
-					? r === 0 || r === n - 1 || c === 0 || c === n - 1
-					: pattern === "x"
-						? r === c || r + c === n - 1
-						: pattern === "t"
-							? r === 0 || c === mid
-							: c === 0 || r === n - 1;
+			let hit: boolean;
+			switch (pattern) {
+				case "frame":
+					hit = r === 0 || r === n - 1 || c === 0 || c === n - 1;
+					break;
+				case "x":
+					hit = r === c || r + c === n - 1;
+					break;
+				case "plus":
+					hit = r === mid || c === mid;
+					break;
+				case "t":
+					hit = r === 0 || c === mid;
+					break;
+				case "l":
+					hit = c === 0 || r === n - 1;
+					break;
+			}
 			if (hit) out.add(r * n + c);
 		}
 	}

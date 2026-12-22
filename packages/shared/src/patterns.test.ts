@@ -19,7 +19,7 @@ const cells = (p: Parameters<typeof patternCells>[0], size: 5 | 7) => [...(patte
 
 describe("patterns", () => {
 	test("knows its patterns", () => {
-		expect(PATTERNS).toEqual(["lines", "frame", "x", "t", "l"]);
+		expect(PATTERNS).toEqual(["lines", "frame", "x", "plus", "t", "l"]);
 		expect(isPattern("x")).toBe(true);
 		expect(isPattern("blackout")).toBe(false);
 	});
@@ -27,6 +27,7 @@ describe("patterns", () => {
 	test("5x5 shapes", () => {
 		expect(patternCells("lines", 5)).toBeNull();
 		expect(cells("x", 5)).toEqual([0, 4, 6, 8, 12, 16, 18, 20, 24]);
+		expect(cells("plus", 5)).toEqual([2, 7, 10, 11, 12, 13, 14, 17, 22]);
 		expect(cells("t", 5)).toEqual([0, 1, 2, 3, 4, 7, 12, 17, 22]);
 		expect(cells("l", 5)).toEqual([0, 5, 10, 15, 20, 21, 22, 23, 24]);
 		expect(cells("frame", 5)).toHaveLength(16);
@@ -35,6 +36,8 @@ describe("patterns", () => {
 
 	test("7x7 shapes", () => {
 		expect(cells("x", 7)).toHaveLength(13);
+		expect(cells("plus", 7)).toHaveLength(13);
+		expect(cells("plus", 7)).toContain(24);
 		expect(cells("t", 7)).toHaveLength(13);
 		expect(cells("l", 7)).toHaveLength(13);
 		expect(cells("frame", 7)).toHaveLength(24);

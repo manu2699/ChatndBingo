@@ -2188,8 +2188,8 @@
 /* ---------- win patterns ---------- */
 .patterns {
 	display: grid;
-	grid-template-columns: repeat(5, minmax(0, 1fr));
-	gap: 6px;
+	grid-template-columns: repeat(6, minmax(0, 1fr));
+	gap: 4px;
 	padding: 5px;
 	border-radius: 18px;
 	background: rgba(0, 51, 114, 0.1);
@@ -2254,4 +2254,9 @@
 	box-shadow:
 		inset 0 0 0 1px rgba(255, 209, 102, 0.55),
 		0 2px 0 var(--ink);
+}
+@media (max-width: 380px) {
+	.pattern {
+		font-size: 12px;
+	}
 }
