@@ -1,7 +1,9 @@
 import {
 	orderedBoard,
 	randomBoard,
+	type BoardSize,
 	type ChatMessage,
+	type Pattern,
 	type RoomSnapshot,
 	type ServerMessage
 } from "@bingo/shared";
@@ -107,7 +109,12 @@ const handle = (m: ServerMessage) => {
 		case "room.state": {
 			const prev = get().room;
 			const ms = m.room.rematch?.msLeft;
-			set({ room: m.room, rematchDeadline: ms == null ? null : Date.now() + ms });
+			set((s) => ({
+				room: m.room,
+				rematchDeadline: ms == null ? null : Date.now() + ms,
+				// The draft board follows the room's size (the lobby may be 5x5 or 7x7).
+				draft: !s.board && s.draft.length !== m.room.size ** 2 ? orderedBoard(m.room.size) : s.draft
+			}));
 			if (prev) announcePresence(prev, m.room);
 			break;
 		}
@@ -115,7 +122,11 @@ const handle = (m: ServerMessage) => {
 			set({ board: m.board, draft: m.board });
 			break;
 		case "board.unlocked":
-			set({ board: null });
+			// A rematch may have changed the board size; start the new draft at that size.
+			set((s) => ({
+				board: null,
+				draft: s.room && s.draft.length !== s.room.size ** 2 ? orderedBoard(s.room.size) : s.draft
+			}));
 			break;
 		case "game.strike":
 			set({ lastStrike: { seq: ++strikeSeq, n: m.n, by: m.by } });
@@ -194,9 +205,9 @@ export const actions = {
 		saveName(name);
 	},
 
-	async createRoom(name: string, maxPlayers?: number) {
+	async createRoom(name: string, maxPlayers?: number, size?: BoardSize, pattern?: Pattern) {
 		actions.setName(name);
-		const res = await need().request({ t: "room.create", name, maxPlayers });
+		const res = await need().request({ t: "room.create", name, maxPlayers, size, pattern });
 		return res.t === "session" ? res.code : null;
 	},
 
@@ -221,7 +232,7 @@ export const actions = {
 	},
 
 	randomize() {
-		set({ draft: randomBoard() });
+		set({ draft: randomBoard(get().room?.size) });
 	},
 
 	setChatVisible(visible: boolean) {
@@ -229,7 +240,7 @@ export const actions = {
 	},
 
 	reset() {
-		set({ draft: orderedBoard() });
+		set({ draft: orderedBoard(get().room?.size) });
 	},
 
 	swap(a: number, b: number) {
@@ -244,6 +255,7 @@ export const actions = {
 	strike: (n: number) => need().request({ t: "game.strike", n }),
 	again: () => need().request({ t: "game.again" }),
 	rematchNow: () => need().request({ t: "game.rematch" }),
+	setRules: (rules: { size?: BoardSize; pattern?: Pattern }) => need().request({ t: "game.rules", ...rules }),
 	sendChat: (text: string) => need().request({ t: "chat.send", text }),
 	typing: () => need().send({ t: "chat.typing" })
 };

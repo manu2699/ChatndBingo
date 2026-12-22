@@ -67,6 +67,95 @@ const startGame = async (host: Page, guest: Page) => {
 };
 
 describe("browser e2e", () => {
+	test("rematch: switching the board size applies to everyone", async () => {
+		const a = await player("Ann");
+		const b = await player("Bo");
+		const code = await createRoom(a.page, "Ann");
+		await joinRoom(b.page, code, "Bo");
+		await startGame(a.page, b.page);
+		for (let i = 0; i < 30; i++) {
+			if (await a.page.locator(".over").count()) break;
+			const mover = (await a.page.locator(".board-panel--live").count()) ? a.page : b.page;
+			await mover.locator(".cell--pickable").first().click({ timeout: 1000 }).catch(() => {});
+			await mover.waitForTimeout(80);
+		}
+		await a.page.locator(".over").waitFor();
+		await b.page.locator(".over").waitFor();
+
+		await b.page.getByRole("radio", { name: /7×7/ }).click();
+		await a.page.locator('[role="radio"][aria-checked="true"]', { hasText: "7×7" }).waitFor();
+		await a.page.getByRole("radio", { name: /5×5/ }).click();
+		await b.page.locator('[role="radio"][aria-checked="true"]', { hasText: "5×5" }).waitFor();
+		await b.page.getByRole("radio", { name: /7×7/ }).click();
+		await a.page.locator('[role="radio"][aria-checked="true"]', { hasText: "7×7" }).waitFor();
+
+		await a.page.getByRole("button", { name: "Play again" }).click();
+		await b.page.getByRole("button", { name: "Play again" }).click();
+		await a.page.waitForSelector(".board--n7.board--edit");
+		await b.page.waitForSelector(".board--n7.board--edit");
+		expect(await a.page.locator(".board .cell").count()).toBe(49);
+		expect(await b.page.locator(".board .cell").count()).toBe(49);
+		expect([...a.errors, ...b.errors]).toEqual([]);
+		await a.ctx.close();
+		await b.ctx.close();
+	}, 60_000);
+
+	test("win patterns: pick X at creation, outline its cells, switch to Frame on the rematch", async () => {
+		const a = await player("Ann");
+		const b = await player("Bo");
+		await a.page.goto(base);
+		await a.page.locator(".field__input").first().fill("Ann");
+		await a.page.getByRole("radio", { name: "X", exact: true }).click();
+		await a.page.getByRole("button", { name: "Create room" }).click();
+		await a.page.waitForURL(/\/room\/[A-Z0-9]{5}$/);
+		await a.page.waitForSelector(".board--edit");
+		expect(await a.page.locator(".cell--goal").count()).toBe(9);
+		const code = a.page.url().split("/").pop()!;
+		await joinRoom(b.page, code, "Bo");
+		expect(await b.page.locator(".cell--goal").count()).toBe(9);
+		await startGame(a.page, b.page);
+		// Both boards are 1..25 in order, so calling 1, 2, 3... covers the X when 25 is called.
+		for (let i = 0; i < 30; i++) {
+			if (await a.page.locator(".over").count()) break;
+			const mover = (await a.page.locator(".board-panel--live").count()) ? a.page : b.page;
+			await mover.locator(".cell--pickable").first().click({ timeout: 1000 }).catch(() => {});
+			await mover.waitForTimeout(80);
+		}
+		await a.page.locator(".over").waitFor();
+		await b.page.locator(".over").waitFor();
+		await b.page.getByRole("radio", { name: "Frame" }).click();
+		await a.page.locator('[role="radio"][aria-checked="true"][aria-label="Frame"]').waitFor();
+		await a.page.getByRole("button", { name: "Play again" }).click();
+		await b.page.getByRole("button", { name: "Play again" }).click();
+		await a.page.waitForSelector(".board--edit");
+		await b.page.waitForSelector(".board--edit");
+		expect(await a.page.locator(".cell--goal").count()).toBe(16);
+		expect(await b.page.locator(".cell--goal").count()).toBe(16);
+		expect([...a.errors, ...b.errors]).toEqual([]);
+		await a.ctx.close();
+		await b.ctx.close();
+	}, 60_000);
+
+	test("7x7 room: pick the size at creation, get 49 tiles and BINNGOO letters", async () => {
+		const a = await player("Ann");
+		const b = await player("Bo");
+		await a.page.goto(base);
+		await a.page.locator(".field__input").first().fill("Ann");
+		await a.page.getByRole("radio", { name: /7×7/ }).click();
+		await a.page.getByRole("button", { name: "Create room" }).click();
+		await a.page.waitForURL(/\/room\/[A-Z0-9]{5}$/);
+		await a.page.waitForSelector(".board--n7");
+		expect(await a.page.locator(".board .cell").count()).toBe(49);
+		const code = a.page.url().split("/").pop()!;
+		await joinRoom(b.page, code, "Bo");
+		expect(await b.page.locator(".board .cell").count()).toBe(49);
+		await startGame(a.page, b.page);
+		expect(await a.page.locator(".letters__l").allTextContents()).toEqual(["B", "I", "N", "N", "G", "O", "O"]);
+		expect(a.errors.concat(b.errors)).toEqual([]);
+		await a.ctx.close();
+		await b.ctx.close();
+	});
+
 	test("two players: create, join, chat, play to a win, play again", async () => {
 		const a = await player("ann");
 		const b = await player("bo");

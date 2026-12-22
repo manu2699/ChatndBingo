@@ -1,6 +1,6 @@
 import type { RoomSnapshot } from "@bingo/shared";
 import type { CSSProperties } from "react";
-import { lineCount } from "../lib/standings";
+import { goalOf, progressLabel } from "@bingo/shared";
 import { CrownIcon } from "./icons";
 
 /** Avatar colours by seat: background, then text. */
@@ -42,13 +42,13 @@ export function AvatarStack({ room }: { room: RoomSnapshot }) {
 /** Compact chips under the board on phones. */
 export function PlayerChips({ room, you }: { room: RoomSnapshot; you: string | null }) {
 	return (
-		<ul className="chips" aria-label="Lines per player">
+		<ul className="chips" aria-label="Progress per player">
 			{room.players.map((p, i) => (
 				<li key={p.id} className={`chip${room.turn === p.id ? " chip--turn" : ""}${p.connected ? "" : " chip--off"}`}>
 					<Avatar name={p.name} seat={i} size={26} dim={!p.connected} />
 					<span className="chip__name">{p.id === you ? "You" : p.name}</span>
-					<span className="chip__meta" aria-label={lineCount(p.lines)}>
-						{p.connected ? p.lines : "offline"}
+					<span className="chip__meta" aria-label={progressLabel(p.progress, room.pattern)}>
+						{p.connected ? (room.pattern === "lines" ? p.progress : `${p.progress}/${goalOf(room.pattern, room.size)}`) : "offline"}
 					</span>
 				</li>
 			))}
@@ -72,7 +72,7 @@ export function PlayerList({ room, you }: { room: RoomSnapshot; you: string | nu
 					{!p.connected ? (
 						<span className="pill-tag pill-tag--off">offline</span>
 					) : playing ? (
-						<span className="pill-tag">{lineCount(p.lines)}</span>
+						<span className="pill-tag">{progressLabel(p.progress, room.pattern)}</span>
 					) : p.ready ? (
 						<span className="pill-tag pill-tag--ready">ready</span>
 					) : (

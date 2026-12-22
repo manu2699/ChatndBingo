@@ -1,7 +1,10 @@
 import { AnimatePresence, motion } from "motion/react";
 import type { ReactNode } from "react";
 import type { Lobby, Over, Play } from "../hooks/room";
+import { PATTERN_LABELS, patternHelp, specFor } from "@bingo/shared";
 import { BingoLetters } from "./BingoLetters";
+import { BoardSizePicker } from "./BoardSizePicker";
+import { PatternPicker } from "./PatternPicker";
 import { Board } from "./Board";
 import { CheckIcon, ReplayIcon, ShuffleIcon } from "./icons";
 import { InviteButtons } from "./Invite";
@@ -36,7 +39,7 @@ export function InviteCard({ l }: { l: Lobby }) {
 				<div className="invite__meta">
 					<AvatarStack room={room} />
 					<span>
-						{room.players.length} of {room.maxPlayers} · <strong>{l.readyCount} ready</strong>
+						{room.size}×{room.size} · {PATTERN_LABELS[room.pattern]} · {room.players.length} of {room.maxPlayers} · <strong>{l.readyCount} ready</strong>
 					</span>
 				</div>
 			</div>
@@ -61,7 +64,7 @@ export function LobbyBoard({ l }: { l: Lobby }) {
 				</button>
 			</div>
 			<motion.div className={`board-panel board-panel--lobby${l.locked ? " board-panel--locked" : ""}`} animate={{ scale: l.locked ? 0.98 : 1 }} transition={{ type: "spring", stiffness: 300, damping: 22 }}>
-				<Board cells={l.cells} called={[]} mode={l.locked ? "view" : "edit"} onSwap={l.swap} />
+				<Board cells={l.cells} called={[]} mode={l.locked ? "view" : "edit"} onSwap={l.swap} pattern={l.room.pattern} />
 			</motion.div>
 		</section>
 	);
@@ -129,9 +132,9 @@ export function TurnBanner({ p, hint }: { p: Play; hint: string }) {
 
 export function PlayBoard({ p }: { p: Play }) {
 	return (
-		<div className={`board-panel board-panel--play${p.myTurn ? " board-panel--live" : ""}`} role="group" aria-label={`Bingo board, ${p.lit} of 5 letters`}>
-			<BingoLetters lit={p.lit} />
-			<Board cells={p.cells} called={p.room.called} mode="play" canStrike={p.myTurn} onStrike={p.strike} />
+		<div className={`board-panel board-panel--play${p.myTurn ? " board-panel--live" : ""}`} role="group" aria-label={`Bingo board, ${p.lit} of ${specFor(p.room.size).letters.length} letters`}>
+			<BingoLetters lit={p.lit} size={p.room.size} />
+			<Board cells={p.cells} called={p.room.called} mode="play" canStrike={p.myTurn} onStrike={p.strike} pattern={p.room.pattern} />
 		</div>
 	);
 }
@@ -165,15 +168,29 @@ export function OverBody({ o }: { o: Over }) {
 }
 
 export function OverActions({ o, onLeave }: { o: Over; onLeave: () => void }) {
+	const sizePicker = (
+		<div className="over__size">
+			<span className="field__label">Next game</span>
+			<BoardSizePicker id="rematch-size" label="Board size for the next game" value={o.room.size} disabled={o.busy} onChange={(size) => o.setRules({ size })} />
+			<PatternPicker id="rematch-pattern" label="Win pattern for the next game" value={o.room.pattern} disabled={o.busy} onChange={(pattern) => o.setRules({ pattern })} />
+			<span className="field__hint">
+				{patternHelp(o.room.pattern, o.room.size)} Changes apply to everyone in the room.
+			</span>
+		</div>
+	);
 	if (o.mode === "voted") {
 		return (
-			<button type="button" className="btn btn--link" onClick={onLeave}>
-				I'm done, leave room
-			</button>
+			<>
+				{sizePicker}
+				<button type="button" className="btn btn--link" onClick={onLeave}>
+					I'm done, leave room
+				</button>
+			</>
 		);
 	}
 	return (
 		<>
+			{sizePicker}
 			<div className="row">
 				<button type="button" className="btn btn--soft" onClick={o.home}>
 					Home

@@ -903,7 +903,7 @@
 
 .board {
 	display: grid;
-	grid-template-columns: repeat(5, minmax(0, 1fr));
+	grid-template-columns: repeat(var(--n, 5), minmax(0, 1fr));
 	gap: 8px;
 }
 
@@ -929,6 +929,28 @@
 }
 .cell:disabled {
 	cursor: default;
+}
+/* 7x7: same panel, 49 smaller tiles. */
+.board--n7 {
+	gap: 4px;
+}
+.board--n7 .cell {
+	border-radius: 8px;
+	border-width: 1px;
+	font-size: clamp(11px, 1.8dvh, 15px);
+	box-shadow: 0 2px 0 var(--ink);
+}
+.board--n7 .cell__corner {
+	top: 1px;
+	left: 3px;
+	font-size: 8px;
+}
+.letters[style*="--n: 7"] {
+	gap: 4px;
+}
+.letters[style*="--n: 7"] .letters__l {
+	font-size: 14px;
+	border-radius: 7px;
 }
 .board--edit .cell {
 	cursor: grab;
@@ -995,7 +1017,7 @@
 /* BINGO letters line up with the board columns. */
 .letters {
 	display: grid;
-	grid-template-columns: repeat(5, minmax(0, 1fr));
+	grid-template-columns: repeat(var(--n, 5), minmax(0, 1fr));
 	gap: 8px;
 }
 .letters__l {
@@ -2153,5 +2175,88 @@
 	50% {
 		transform: translateY(-3px);
 		opacity: 1;
+	}
+}
+
+/* Rematch: pick the next board size while everyone is waiting. */
+.over__size {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+/* ---------- win patterns ---------- */
+.patterns {
+	display: grid;
+	grid-template-columns: repeat(6, minmax(0, 1fr));
+	gap: 4px;
+	padding: 5px;
+	border-radius: 18px;
+	background: rgba(0, 51, 114, 0.1);
+}
+.pattern {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 5px;
+	padding: 8px 2px 6px;
+	border: 0;
+	border-radius: 13px;
+	background: transparent;
+	color: var(--navy);
+	font-weight: 600;
+	font-size: 13px;
+	transition: opacity 0.2s;
+}
+.pattern:disabled {
+	opacity: 0.55;
+}
+.pattern[aria-checked="true"] {
+	color: var(--ink);
+}
+.pattern__bg {
+	position: absolute;
+	inset: 0;
+	border-radius: 13px;
+	background: var(--white);
+	box-shadow: 0 2px 8px rgba(0, 51, 114, 0.12);
+}
+.pattern__label,
+.pattern .glyph {
+	position: relative;
+}
+
+/* A miniature 5x5: lit squares are the cells to cover. */
+.glyph {
+	display: grid;
+	grid-template-columns: repeat(5, 1fr);
+	gap: 2px;
+	width: 30px;
+	height: 30px;
+}
+.glyph i {
+	border-radius: 2px;
+	background: rgba(61, 94, 133, 0.22);
+}
+.glyph i.glyph__on {
+	background: var(--pink);
+}
+
+/* Cells you still have to cover for a shape pattern. */
+.board .cell.cell--goal {
+	border-color: var(--gold);
+	box-shadow:
+		inset 0 0 0 1px rgba(255, 209, 102, 0.55),
+		0 3px 0 var(--ink);
+}
+.board--n7 .cell.cell--goal {
+	box-shadow:
+		inset 0 0 0 1px rgba(255, 209, 102, 0.55),
+		0 2px 0 var(--ink);
+}
+@media (max-width: 380px) {
+	.pattern {
+		font-size: 12px;
 	}
 }

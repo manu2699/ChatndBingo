@@ -3,6 +3,8 @@ import {
 	ROOM_CODE_ALPHABET,
 	ROOM_CODE_LENGTH,
 	parseClientMessage,
+	describeRules,
+	winName,
 	type ClientMessage,
 	type ServerMessage
 } from "@bingo/shared";
@@ -19,8 +21,11 @@ import {
 	removePlayer,
 	resolveRematch,
 	setConnected,
+	setRules,
 	setReady,
 	setUnready,
+	patternOf,
+	sizeOf,
 	snapshot,
 	startGame,
 	strike,
@@ -195,7 +200,7 @@ export class Hub {
 				if (res.winners.length) {
 					this.publish(topic(room.code), JSON.stringify({ t: "game.over", winners: res.winners }));
 					const names = res.winners.map((id) => findPlayer(room, id)!.name);
-					this.note(room, `${listNames(names)} made BINGO in ${room.called.length} calls.`);
+					this.note(room, `${listNames(names)} made ${winName(sizeOf(room), patternOf(room))} in ${room.called.length} calls.`);
 				}
 				break;
 			}
@@ -207,6 +212,14 @@ export class Hub {
 			case "game.rematch":
 				forceRematch(room, playerId);
 				return this.finishRematch(room);
+			case "game.rules": {
+				if (!setRules(room, playerId, msg)) return;
+				this.note(
+					room,
+					`${findPlayer(room, playerId)!.name} changed the next game to ${describeRules(sizeOf(room), patternOf(room))}.`
+				);
+				break;
+			}
 			case "chat.send": {
 				if (!ws.data.chat.take()) throw new GameError("rate_limited", "You're sending messages too fast");
 				const from = findPlayer(room, playerId)!;
@@ -258,7 +271,7 @@ export class Hub {
 		const base = { t: "room.status", rid: msg.rid, code: msg.code } as const;
 		if (!room) return this.send(ws, { ...base, available: false, reason: "no_room" });
 		const open = room.phase === "lobby" && room.players.length < room.maxPlayers;
-		const who = { players: room.players.map((p) => p.name), maxPlayers: room.maxPlayers };
+		const who = { players: room.players.map((p) => p.name), maxPlayers: room.maxPlayers, size: sizeOf(room), pattern: patternOf(room) };
 		this.send(ws, open ? { ...base, ...who, available: true } : { ...base, ...who, available: false, reason: "room_full" });
 	}
 
@@ -277,7 +290,7 @@ export class Hub {
 		}
 		if (!code) throw new GameError("server_busy", "Couldn't allocate a room, try again");
 
-		const { room, host } = createRoom(code, msg.name, msg.maxPlayers);
+		const { room, host } = createRoom(code, msg.name, msg.maxPlayers, Date.now(), msg.size, msg.pattern);
 		this.rooms.set(code, room);
 		addChat(room, null, `Welcome ${host.name}! Share the room code ${code} with your friends.`);
 		this.attach(ws, room, host.id);

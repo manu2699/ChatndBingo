@@ -1,14 +1,19 @@
 import {
+	DEFAULT_BOARD_SIZE,
+	DEFAULT_PATTERN,
 	DEFAULT_PLAYERS,
-	LINES_TO_WIN,
 	MAX_PLAYERS,
 	MIN_PLAYERS,
-	countLines,
 	isValidBoard,
 	isValidCall,
+	isWin,
+	progressOf,
+	specFor,
+	type BoardSize,
 	type ChatMessage,
 	type ErrorCode,
 	type Phase,
+	type Pattern,
 	type PublicPlayer,
 	type RoomSnapshot
 } from "@bingo/shared";
@@ -37,6 +42,10 @@ export interface RoomState {
 	phase: Phase;
 	hostId: string;
 	maxPlayers: number;
+	/** Board is size x size. Optional so rooms saved before 7x7 existed still load as 5x5. */
+	size?: BoardSize;
+	/** How the game is won. Optional so older rooms load as the lines pattern. */
+	pattern?: Pattern;
 	/** Join order; also the turn order. */
 	players: PlayerState[];
 	called: number[];
@@ -63,19 +72,26 @@ export const CHAT_HISTORY = 50;
 const id = () => crypto.randomUUID();
 const secret = () => crypto.randomUUID().replaceAll("-", "") + crypto.randomUUID().replaceAll("-", "");
 
+export const sizeOf = (room: RoomState): BoardSize => room.size ?? DEFAULT_BOARD_SIZE;
+export const patternOf = (room: RoomState): Pattern => room.pattern ?? DEFAULT_PATTERN;
+
 export const createRoom = (
 	code: string,
 	hostName: string,
 	maxPlayers = DEFAULT_PLAYERS,
-	now = Date.now()
+	now = Date.now(),
+	boardSize: BoardSize = DEFAULT_BOARD_SIZE,
+	pattern: Pattern = DEFAULT_PATTERN
 ): { room: RoomState; host: PlayerState } => {
-	const size = Math.min(MAX_PLAYERS, Math.max(MIN_PLAYERS, maxPlayers));
+	const seats = Math.min(MAX_PLAYERS, Math.max(MIN_PLAYERS, maxPlayers));
 	const host = newPlayer(hostName);
 	const room: RoomState = {
 		code,
 		phase: "lobby",
 		hostId: host.id,
-		maxPlayers: size,
+		maxPlayers: seats,
+		size: boardSize,
+		pattern,
 		players: [host],
 		called: [],
 		turn: null,
@@ -128,7 +144,10 @@ export const checkToken = (room: RoomState, playerId: string, token: string): Pl
 export const setReady = (room: RoomState, playerId: string, board: unknown) => {
 	const p = mustFind(room, playerId);
 	if (room.phase !== "lobby") throw new GameError("bad_phase", "The game has already started");
-	if (!isValidBoard(board)) throw new GameError("bad_board", "Board must use 1-25 exactly once");
+	const size = sizeOf(room);
+	if (!isValidBoard(board, size)) {
+		throw new GameError("bad_board", `Board must use 1-${size * size} exactly once`);
+	}
 	p.board = board;
 	p.ready = true;
 };
@@ -177,27 +196,52 @@ export const strike = (room: RoomState, playerId: string, n: unknown): StrikeRes
 	mustFind(room, playerId);
 	if (room.phase !== "playing") throw new GameError("bad_phase", "No game in progress");
 	if (room.turn !== playerId) throw new GameError("not_your_turn", "It's not your turn");
-	if (!isValidCall(n)) throw new GameError("bad_message", "Pick a number from 1 to 25");
+	const { cells } = specFor(sizeOf(room));
+	const pattern = patternOf(room);
+	if (!isValidCall(n, sizeOf(room))) throw new GameError("bad_message", `Pick a number from 1 to ${cells}`);
 	if (room.called.includes(n)) throw new GameError("already_called", "That number is already struck");
 
 	room.called.push(n);
 	const called = new Set(room.called);
 	const winners = room.players
-		.filter((p) => p.board && countLines(p.board, called) >= LINES_TO_WIN)
+		.filter((p) => p.board && isWin(p.board, called, pattern))
 		.map((p) => p.id);
 
 	if (winners.length > 0) {
 		room.phase = "finished";
 		room.winners = winners;
 		room.turn = null;
-	} else if (room.called.length >= 25) {
-		// Unreachable in practice (all 25 called completes every line) but keeps the state machine total.
+	} else if (room.called.length >= cells) {
+		// Unreachable in practice (calling every number completes every line) but keeps the state machine total.
 		room.phase = "finished";
 		room.turn = null;
 	} else {
 		room.turn = nextTurn(room, playerId);
 	}
 	return { n, by: playerId, next: room.turn, winners };
+};
+
+/**
+ * Between games, any player can change the rules (board size, win pattern) for the
+ * next one; everyone gets them. Returns whether anything actually changed.
+ */
+export const setRules = (
+	room: RoomState,
+	playerId: string,
+	change: { size?: BoardSize; pattern?: Pattern }
+): boolean => {
+	mustFind(room, playerId);
+	if (room.phase !== "finished") throw new GameError("bad_phase", "The rules can only change between games");
+	let changed = false;
+	if (change.size !== undefined && change.size !== sizeOf(room)) {
+		room.size = change.size;
+		changed = true;
+	}
+	if (change.pattern !== undefined && change.pattern !== patternOf(room)) {
+		room.pattern = change.pattern;
+		changed = true;
+	}
+	return changed;
 };
 
 const rematchOf = (room: RoomState) => (room.rematch ??= { in: [], left: [], deadline: null });
@@ -299,6 +343,7 @@ export const addChat = (room: RoomState, from: PlayerState | null, text: string,
 };
 
 export const snapshot = (room: RoomState, now = Date.now()): RoomSnapshot => {
+	const pattern = patternOf(room);
 	const called = new Set(room.called);
 	const live = room.phase !== "lobby";
 	const players: PublicPlayer[] = room.players.map((p) => ({
@@ -306,13 +351,15 @@ export const snapshot = (room: RoomState, now = Date.now()): RoomSnapshot => {
 		name: p.name,
 		ready: p.ready,
 		connected: p.connected,
-		lines: live && p.board ? countLines(p.board, called) : 0
+		progress: live && p.board ? progressOf(p.board, called, pattern).done : 0
 	}));
 	return {
 		code: room.code,
 		phase: room.phase,
 		hostId: room.hostId,
 		maxPlayers: room.maxPlayers,
+		size: sizeOf(room),
+		pattern,
 		players,
 		called: [...room.called],
 		turn: room.turn,

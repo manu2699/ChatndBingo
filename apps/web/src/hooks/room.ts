@@ -1,4 +1,4 @@
-import { cleanName, litLetters, orderedBoard, type RoomSnapshot } from "@bingo/shared";
+import { cleanName, litFor, orderedBoard, type BoardSize, type Pattern, type RoomSnapshot } from "@bingo/shared";
 import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
 import { haptic, play } from "../fx/feedback";
@@ -102,8 +102,8 @@ export const usePlay = () => {
 		myTurn,
 		turnPlayer: room.players.find((p) => p.id === room.turn),
 		last: room.called.at(-1),
-		lit: litLetters(me?.lines ?? 0),
-		cells: board ?? orderedBoard(),
+		lit: litFor(me?.progress ?? 0, room.pattern, room.size),
+		cells: board ?? orderedBoard(room.size),
 		strike: (n: number) => void run(() => actions.strike(n))
 	};
 };
@@ -133,6 +133,7 @@ export const useOver = () => {
 		iWon: !!you && room.winners.includes(you),
 		inNote: `Everyone gets a fresh board.${inNames.length ? ` ${joinNames(inNames)} ${inNames.length === 1 ? "is" : "are"} in.` : ""}`,
 		again: () => run(actions.again),
+		setRules: (rules: { size?: BoardSize; pattern?: Pattern }) => run(() => actions.setRules(rules)),
 		rematchNow: () => run(actions.rematchNow),
 		home: () => navigate("/")
 	};

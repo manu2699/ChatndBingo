@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import type { ClientMessage, ServerMessage } from "@bingo/shared";
+import type { ClientMessage, Pattern, ServerMessage } from "@bingo/shared";
 import { orderedBoard } from "@bingo/shared";
 import { config } from "./config";
 import { startServer } from "./server";
@@ -70,8 +70,8 @@ class Client {
 		});
 	}
 
-	async create(name: string) {
-		this.send({ t: "room.create", name });
+	async create(name: string, size?: 5 | 7, pattern?: Pattern) {
+		this.send({ t: "room.create", name, size, pattern });
 		const s = await this.next("session");
 		Object.assign(this, { playerId: s.playerId, token: s.token, code: s.code });
 		return s;
@@ -113,7 +113,7 @@ describe("websocket server", () => {
 		expect(code).toHaveLength(5);
 
 		b.send({ t: "room.check", code, rid: "r1" });
-		expect(await b.next("room.status")).toMatchObject({ available: true, rid: "r1", players: ["Ann"], maxPlayers: 4 });
+		expect(await b.next("room.status")).toMatchObject({ available: true, rid: "r1", players: ["Ann"], maxPlayers: 2 });
 
 		b.send({ t: "room.check", code: "ZZZZZ" });
 		expect(await b.next("room.status")).toMatchObject({ available: false, reason: "no_room" });
@@ -124,6 +124,75 @@ describe("websocket server", () => {
 
 		b.send({ t: "room.join", code, name: "Ann" });
 		expect((await b.next("error")).code).toBe("name_taken");
+		a.close();
+		b.close();
+	});
+
+	test("a 7x7 room plays to seven lines with 49 numbers", async () => {
+		const a = await Client.connect();
+		const b = await Client.connect();
+		const { code } = await a.create("Ann", 7);
+		b.send({ t: "room.check", code });
+		expect(await b.next("room.status")).toMatchObject({ available: true, size: 7 });
+		await b.join(code, "Bo");
+
+		a.send({ t: "player.ready", board: orderedBoard(5) });
+		expect((await a.next("error")).code).toBe("bad_board");
+		a.send({ t: "player.ready", board: orderedBoard(7) });
+		await a.next("board.locked");
+		b.send({ t: "player.ready", board: orderedBoard(7) });
+		await b.next("board.locked");
+		a.send({ t: "game.start" });
+		const playing = await a.next("room.state", (m) => m.room.phase === "playing");
+		expect(playing.room.size).toBe(7);
+
+		let current = a;
+		let over: Extract<ServerMessage, { t: "game.over" }> | undefined;
+		for (let n = 1; n <= 49 && !over; n++) {
+			current.send({ t: "game.strike", n });
+			const ev = await current.next("game.strike", (m) => m.n === n);
+			if (n >= 43) over = await current.next("game.over");
+			else current = ev.next === a.playerId ? a : b;
+		}
+		expect(over!.winners.sort()).toEqual([a.playerId, b.playerId].sort());
+		a.close();
+		b.close();
+	});
+
+	test("switching size during the rematch vote changes it for everyone", async () => {
+		const a = await Client.connect();
+		const b = await Client.connect();
+		const { code } = await a.create("Ann");
+		await b.join(code, "Bo");
+		a.send({ t: "game.rules", size: 7 });
+		expect((await a.next("error")).code).toBe("bad_phase");
+
+		a.send({ t: "player.ready", board: orderedBoard() });
+		b.send({ t: "player.ready", board: orderedBoard() });
+		await a.next("board.locked");
+		await b.next("board.locked");
+		await a.next("room.state", (m) => m.room.players.every((p) => p.ready));
+		a.send({ t: "game.start" });
+		let current = a;
+		for (let n = 1; n <= 21; n++) {
+			current.send({ t: "game.strike", n });
+			const ev = await current.next("game.strike", (m) => m.n === n);
+			if (n === 21) await current.next("game.over");
+			else current = ev.next === a.playerId ? a : b;
+		}
+
+		b.send({ t: "game.rules", size: 7 });
+		const seen = await a.next("room.state", (m) => m.room.size === 7);
+		expect(seen.room.phase).toBe("finished");
+		a.send({ t: "game.rules", size: 5, pattern: "x" });
+		await b.next("room.state", (m) => m.room.size === 5 && m.room.pattern === "x");
+		b.send({ t: "game.rules", size: 7, pattern: "frame" });
+		await a.next("room.state", (m) => m.room.size === 7 && m.room.pattern === "frame");
+
+		a.send({ t: "game.again" });
+		b.send({ t: "game.again" });
+		const lobby = await a.next("room.state", (m) => m.room.phase === "lobby" && m.room.size === 7);
+		expect(lobby.room).toMatchObject({ size: 7, pattern: "frame" });
 		a.close();
 		b.close();
 	});

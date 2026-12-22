@@ -27,6 +27,33 @@ describe("protocol", () => {
 		expect(p({ t: "room.create", name: "a", maxPlayers: 6 })).not.toBeNull();
 	});
 
+	test("room.create accepts only 5 or 7 as the board size", () => {
+		expect(p({ t: "room.create", name: "a", size: 7 })).toMatchObject({ size: 7 });
+		expect(p({ t: "room.create", name: "a", size: 5 })).toMatchObject({ size: 5 });
+		expect(p({ t: "room.create", name: "a", size: 6 })).toBeNull();
+		expect(p({ t: "room.create", name: "a", size: "7" })).toBeNull();
+	});
+
+	test("7x7 boards and calls up to 49 parse", () => {
+		expect(p({ t: "player.ready", board: orderedBoard(7) })).not.toBeNull();
+		expect(p({ t: "game.strike", n: 49 })).not.toBeNull();
+		expect(p({ t: "game.strike", n: 50 })).toBeNull();
+	});
+
+	test("room.create accepts a win pattern", () => {
+		expect(p({ t: "room.create", name: "a", pattern: "x" })).toMatchObject({ pattern: "x" });
+		expect(p({ t: "room.create", name: "a", pattern: "blackout" })).toBeNull();
+	});
+
+	test("game.rules takes a size, a pattern or both, and nothing else", () => {
+		expect(p({ t: "game.rules", size: 7 })).toMatchObject({ t: "game.rules", size: 7 });
+		expect(p({ t: "game.rules", pattern: "t" })).toMatchObject({ pattern: "t" });
+		expect(p({ t: "game.rules", size: 5, pattern: "frame" })).toMatchObject({ size: 5, pattern: "frame" });
+		expect(p({ t: "game.rules" })).toBeNull();
+		expect(p({ t: "game.rules", size: 9 })).toBeNull();
+		expect(p({ t: "game.rules", pattern: "blackout" })).toBeNull();
+	});
+
 	test("room codes are case-insensitive and alphabet-checked", () => {
 		expect(normalizeCode("abcde")).toBe("ABCDE");
 		expect(normalizeCode("ABCD")).toBeNull();
