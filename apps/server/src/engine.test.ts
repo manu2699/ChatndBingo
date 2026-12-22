@@ -13,6 +13,7 @@ import {
 	voteRematch,
 	removePlayer,
 	setConnected,
+	setBoardSize,
 	setReady,
 	snapshot,
 	startGame,
@@ -128,6 +129,17 @@ describe("play", () => {
 		}
 		expect(last!.winners).toContain(host.id);
 		expect(room.phase).toBe("finished");
+	});
+
+	test("any player can switch the board size, but only between games", () => {
+		const { room, ann, bo } = started();
+		expect(code(() => setBoardSize(room, bo.id, 7))).toBe("bad_phase");
+		room.phase = "finished";
+		expect(setBoardSize(room, bo.id, 7)).toBe(true);
+		expect(room.size).toBe(7);
+		expect(setBoardSize(room, ann.id, 7)).toBe(false);
+		expect(setBoardSize(room, ann.id, 5)).toBe(true);
+		expect(snapshot(room).size).toBe(5);
 	});
 
 	test("rooms saved before 7x7 existed load as 5x5", () => {

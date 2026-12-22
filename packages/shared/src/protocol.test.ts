@@ -40,6 +40,12 @@ describe("protocol", () => {
 		expect(p({ t: "game.strike", n: 50 })).toBeNull();
 	});
 
+	test("game.size accepts only 5 or 7", () => {
+		expect(p({ t: "game.size", size: 7 })).toMatchObject({ t: "game.size", size: 7 });
+		expect(p({ t: "game.size", size: 9 })).toBeNull();
+		expect(p({ t: "game.size" })).toBeNull();
+	});
+
 	test("room codes are case-insensitive and alphabet-checked", () => {
 		expect(normalizeCode("abcde")).toBe("ABCDE");
 		expect(normalizeCode("ABCD")).toBeNull();

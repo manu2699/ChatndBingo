@@ -67,6 +67,39 @@ const startGame = async (host: Page, guest: Page) => {
 };
 
 describe("browser e2e", () => {
+	test("rematch: switching the board size applies to everyone", async () => {
+		const a = await player("Ann");
+		const b = await player("Bo");
+		const code = await createRoom(a.page, "Ann");
+		await joinRoom(b.page, code, "Bo");
+		await startGame(a.page, b.page);
+		for (let i = 0; i < 30; i++) {
+			if (await a.page.locator(".over").count()) break;
+			const mover = (await a.page.locator(".board-panel--live").count()) ? a.page : b.page;
+			await mover.locator(".cell--pickable").first().click({ timeout: 1000 }).catch(() => {});
+			await mover.waitForTimeout(80);
+		}
+		await a.page.locator(".over").waitFor();
+		await b.page.locator(".over").waitFor();
+
+		await b.page.getByRole("radio", { name: /7×7/ }).click();
+		await a.page.locator('[role="radio"][aria-checked="true"]', { hasText: "7×7" }).waitFor();
+		await a.page.getByRole("radio", { name: /5×5/ }).click();
+		await b.page.locator('[role="radio"][aria-checked="true"]', { hasText: "5×5" }).waitFor();
+		await b.page.getByRole("radio", { name: /7×7/ }).click();
+		await a.page.locator('[role="radio"][aria-checked="true"]', { hasText: "7×7" }).waitFor();
+
+		await a.page.getByRole("button", { name: "Play again" }).click();
+		await b.page.getByRole("button", { name: "Play again" }).click();
+		await a.page.waitForSelector(".board--n7.board--edit");
+		await b.page.waitForSelector(".board--n7.board--edit");
+		expect(await a.page.locator(".board .cell").count()).toBe(49);
+		expect(await b.page.locator(".board .cell").count()).toBe(49);
+		expect([...a.errors, ...b.errors]).toEqual([]);
+		await a.ctx.close();
+		await b.ctx.close();
+	}, 60_000);
+
 	test("7x7 room: pick the size at creation, get 49 tiles and BINNGOO letters", async () => {
 		const a = await player("Ann");
 		const b = await player("Bo");

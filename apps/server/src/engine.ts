@@ -212,6 +212,15 @@ export const strike = (room: RoomState, playerId: string, n: unknown): StrikeRes
 	return { n, by: playerId, next: room.turn, winners };
 };
 
+/** Between games, any player can change the board size for the next one; everyone gets it. */
+export const setBoardSize = (room: RoomState, playerId: string, size: BoardSize): boolean => {
+	mustFind(room, playerId);
+	if (room.phase !== "finished") throw new GameError("bad_phase", "The board size can only change between games");
+	if (sizeOf(room) === size) return false;
+	room.size = size;
+	return true;
+};
+
 const rematchOf = (room: RoomState) => (room.rematch ??= { in: [], left: [], deadline: null });
 
 /** Vote yes for a rematch. The first vote starts the countdown for everyone else. */

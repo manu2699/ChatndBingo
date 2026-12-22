@@ -159,6 +159,44 @@ describe("websocket server", () => {
 		b.close();
 	});
 
+	test("switching size during the rematch vote changes it for everyone", async () => {
+		const a = await Client.connect();
+		const b = await Client.connect();
+		const { code } = await a.create("Ann");
+		await b.join(code, "Bo");
+		a.send({ t: "game.size", size: 7 });
+		expect((await a.next("error")).code).toBe("bad_phase");
+
+		a.send({ t: "player.ready", board: orderedBoard() });
+		b.send({ t: "player.ready", board: orderedBoard() });
+		await a.next("board.locked");
+		await b.next("board.locked");
+		await a.next("room.state", (m) => m.room.players.every((p) => p.ready));
+		a.send({ t: "game.start" });
+		let current = a;
+		for (let n = 1; n <= 21; n++) {
+			current.send({ t: "game.strike", n });
+			const ev = await current.next("game.strike", (m) => m.n === n);
+			if (n === 21) await current.next("game.over");
+			else current = ev.next === a.playerId ? a : b;
+		}
+
+		b.send({ t: "game.size", size: 7 });
+		const seen = await a.next("room.state", (m) => m.room.size === 7);
+		expect(seen.room.phase).toBe("finished");
+		a.send({ t: "game.size", size: 5 });
+		await b.next("room.state", (m) => m.room.size === 5);
+		b.send({ t: "game.size", size: 7 });
+		await a.next("room.state", (m) => m.room.size === 7);
+
+		a.send({ t: "game.again" });
+		b.send({ t: "game.again" });
+		const lobby = await a.next("room.state", (m) => m.room.phase === "lobby" && m.room.size === 7);
+		expect(lobby.room.size).toBe(7);
+		a.close();
+		b.close();
+	});
+
 	test("full game: ready, start, strikes, win, replay", async () => {
 		const a = await Client.connect();
 		const b = await Client.connect();

@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import type { Lobby, Over, Play } from "../hooks/room";
 import { specFor } from "@bingo/shared";
 import { BingoLetters } from "./BingoLetters";
+import { BoardSizePicker } from "./BoardSizePicker";
 import { Board } from "./Board";
 import { CheckIcon, ReplayIcon, ShuffleIcon } from "./icons";
 import { InviteButtons } from "./Invite";
@@ -166,15 +167,26 @@ export function OverBody({ o }: { o: Over }) {
 }
 
 export function OverActions({ o, onLeave }: { o: Over; onLeave: () => void }) {
+	const sizePicker = (
+		<div className="over__size">
+			<span className="field__label">Next game</span>
+			<BoardSizePicker id="rematch-size" label="Board size for the next game" value={o.room.size} disabled={o.busy} onChange={o.setSize} />
+			<span className="field__hint">Switching changes it for everyone in the room.</span>
+		</div>
+	);
 	if (o.mode === "voted") {
 		return (
-			<button type="button" className="btn btn--link" onClick={onLeave}>
-				I'm done, leave room
-			</button>
+			<>
+				{sizePicker}
+				<button type="button" className="btn btn--link" onClick={onLeave}>
+					I'm done, leave room
+				</button>
+			</>
 		);
 	}
 	return (
 		<>
+			{sizePicker}
 			<div className="row">
 				<button type="button" className="btn btn--soft" onClick={o.home}>
 					Home

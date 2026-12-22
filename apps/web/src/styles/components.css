@@ -2177,3 +2177,10 @@
 		opacity: 1;
 	}
 }
+
+/* Rematch: pick the next board size while everyone is waiting. */
+.over__size {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}

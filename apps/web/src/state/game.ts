@@ -121,7 +121,11 @@ const handle = (m: ServerMessage) => {
 			set({ board: m.board, draft: m.board });
 			break;
 		case "board.unlocked":
-			set({ board: null });
+			// A rematch may have changed the board size; start the new draft at that size.
+			set((s) => ({
+				board: null,
+				draft: s.room && s.draft.length !== s.room.size ** 2 ? orderedBoard(s.room.size) : s.draft
+			}));
 			break;
 		case "game.strike":
 			set({ lastStrike: { seq: ++strikeSeq, n: m.n, by: m.by } });
@@ -250,6 +254,7 @@ export const actions = {
 	strike: (n: number) => need().request({ t: "game.strike", n }),
 	again: () => need().request({ t: "game.again" }),
 	rematchNow: () => need().request({ t: "game.rematch" }),
+	setBoardSize: (size: BoardSize) => need().request({ t: "game.size", size }),
 	sendChat: (text: string) => need().request({ t: "chat.send", text }),
 	typing: () => need().send({ t: "chat.typing" })
 };

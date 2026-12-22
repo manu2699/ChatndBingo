@@ -1,4 +1,4 @@
-import { cleanName, litLetters, orderedBoard, type RoomSnapshot } from "@bingo/shared";
+import { cleanName, litLetters, orderedBoard, type BoardSize, type RoomSnapshot } from "@bingo/shared";
 import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
 import { haptic, play } from "../fx/feedback";
@@ -133,6 +133,7 @@ export const useOver = () => {
 		iWon: !!you && room.winners.includes(you),
 		inNote: `Everyone gets a fresh board.${inNames.length ? ` ${joinNames(inNames)} ${inNames.length === 1 ? "is" : "are"} in.` : ""}`,
 		again: () => run(actions.again),
+		setSize: (size: BoardSize) => run(() => actions.setBoardSize(size)),
 		rematchNow: () => run(actions.rematchNow),
 		home: () => navigate("/")
 	};

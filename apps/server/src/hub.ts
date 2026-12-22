@@ -3,6 +3,7 @@ import {
 	ROOM_CODE_ALPHABET,
 	ROOM_CODE_LENGTH,
 	parseClientMessage,
+	specFor,
 	type ClientMessage,
 	type ServerMessage
 } from "@bingo/shared";
@@ -19,6 +20,7 @@ import {
 	removePlayer,
 	resolveRematch,
 	setConnected,
+	setBoardSize,
 	setReady,
 	setUnready,
 	sizeOf,
@@ -196,7 +198,7 @@ export class Hub {
 				if (res.winners.length) {
 					this.publish(topic(room.code), JSON.stringify({ t: "game.over", winners: res.winners }));
 					const names = res.winners.map((id) => findPlayer(room, id)!.name);
-					this.note(room, `${listNames(names)} made BINGO in ${room.called.length} calls.`);
+					this.note(room, `${listNames(names)} made ${specFor(sizeOf(room)).letters.join("")} in ${room.called.length} calls.`);
 				}
 				break;
 			}
@@ -208,6 +210,11 @@ export class Hub {
 			case "game.rematch":
 				forceRematch(room, playerId);
 				return this.finishRematch(room);
+			case "game.size": {
+				if (!setBoardSize(room, playerId, msg.size)) return;
+				this.note(room, `${findPlayer(room, playerId)!.name} switched the next game to ${msg.size}×${msg.size}.`);
+				break;
+			}
 			case "chat.send": {
 				if (!ws.data.chat.take()) throw new GameError("rate_limited", "You're sending messages too fast");
 				const from = findPlayer(room, playerId)!;

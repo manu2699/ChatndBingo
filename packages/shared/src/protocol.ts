@@ -86,6 +86,8 @@ export type ClientMessage =
 	| { t: "game.again"; rid?: string }
 	/** Host only: start the rematch now with whoever is in. */
 	| { t: "game.rematch"; rid?: string }
+	/** While the game is over, any player can pick the board size for the rematch; it applies to everyone. */
+	| { t: "game.size"; rid?: string; size: BoardSize }
 	| { t: "chat.send"; rid?: string; text: string }
 	| { t: "chat.typing"; rid?: string }
 	| { t: "ping" };
@@ -205,6 +207,8 @@ export const parseClientMessage = (raw: unknown): ClientMessage | null => {
 			return isValidBoard(o.board) ? { t: "player.ready", rid, board: o.board } : null;
 		case "game.strike":
 			return isValidCall(o.n) ? { t: "game.strike", rid, n: o.n } : null;
+		case "game.size":
+			return isBoardSize(o.size) ? { t: "game.size", rid, size: o.size } : null;
 		case "chat.send": {
 			const text = str(o.text, MAX_CHAT_LENGTH);
 			return text ? { t: "chat.send", rid, text } : null;
