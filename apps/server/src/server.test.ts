@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import type { ClientMessage, ServerMessage } from "@bingo/shared";
+import type { ClientMessage, Pattern, ServerMessage } from "@bingo/shared";
 import { orderedBoard } from "@bingo/shared";
 import { config } from "./config";
 import { startServer } from "./server";
@@ -70,8 +70,8 @@ class Client {
 		});
 	}
 
-	async create(name: string, size?: 5 | 7) {
-		this.send({ t: "room.create", name, size });
+	async create(name: string, size?: 5 | 7, pattern?: Pattern) {
+		this.send({ t: "room.create", name, size, pattern });
 		const s = await this.next("session");
 		Object.assign(this, { playerId: s.playerId, token: s.token, code: s.code });
 		return s;
@@ -164,7 +164,7 @@ describe("websocket server", () => {
 		const b = await Client.connect();
 		const { code } = await a.create("Ann");
 		await b.join(code, "Bo");
-		a.send({ t: "game.size", size: 7 });
+		a.send({ t: "game.rules", size: 7 });
 		expect((await a.next("error")).code).toBe("bad_phase");
 
 		a.send({ t: "player.ready", board: orderedBoard() });
@@ -181,18 +181,18 @@ describe("websocket server", () => {
 			else current = ev.next === a.playerId ? a : b;
 		}
 
-		b.send({ t: "game.size", size: 7 });
+		b.send({ t: "game.rules", size: 7 });
 		const seen = await a.next("room.state", (m) => m.room.size === 7);
 		expect(seen.room.phase).toBe("finished");
-		a.send({ t: "game.size", size: 5 });
-		await b.next("room.state", (m) => m.room.size === 5);
-		b.send({ t: "game.size", size: 7 });
-		await a.next("room.state", (m) => m.room.size === 7);
+		a.send({ t: "game.rules", size: 5, pattern: "x" });
+		await b.next("room.state", (m) => m.room.size === 5 && m.room.pattern === "x");
+		b.send({ t: "game.rules", size: 7, pattern: "frame" });
+		await a.next("room.state", (m) => m.room.size === 7 && m.room.pattern === "frame");
 
 		a.send({ t: "game.again" });
 		b.send({ t: "game.again" });
 		const lobby = await a.next("room.state", (m) => m.room.phase === "lobby" && m.room.size === 7);
-		expect(lobby.room.size).toBe(7);
+		expect(lobby.room).toMatchObject({ size: 7, pattern: "frame" });
 		a.close();
 		b.close();
 	});

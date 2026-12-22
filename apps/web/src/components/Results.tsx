@@ -1,7 +1,7 @@
-import { specFor, type RoomSnapshot } from "@bingo/shared";
+import { goalOf, progressLabel, specFor, winName, type RoomSnapshot } from "@bingo/shared";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState, type CSSProperties } from "react";
-import { joinNames, lineCount, ordinal, standings, type Standing } from "../lib/standings";
+import { joinNames, ordinal, standings, type Standing } from "../lib/standings";
 import { useGame } from "../state/game";
 import { TicketArt } from "./Art";
 import { CrownIcon } from "./icons";
@@ -36,7 +36,7 @@ export function ResultHero({ room, you }: { room: RoomSnapshot; you: string | nu
 			</section>
 		);
 	}
-	const best = winners[0]!.lines;
+	const best = winners[0]!.progress;
 	return (
 		<section className="hero" aria-live="polite">
 			<span className="eyebrow">
@@ -44,7 +44,7 @@ export function ResultHero({ room, you }: { room: RoomSnapshot; you: string | nu
 			</span>
 			<h1 className="hero__title">You came {ordinal(me?.rank ?? rows.length)}</h1>
 			<p className="hero__sub">
-				{me && me.lines === Math.min(best, specFor(room.size).linesToWin) - 1 ? `One line off. ${winnerNames} got there first.` : `${winnerNames} made ${specFor(room.size).letters.join("")} in ${calls} calls.`}
+				{me && me.progress === Math.min(best, goalOf(room.pattern, room.size)) - 1 ? `One ${room.pattern === "lines" ? "line" : "cell"} off. ${winnerNames} got there first.` : `${winnerNames} made ${winName(room.size, room.pattern)} in ${calls} calls.`}
 			</p>
 		</section>
 	);
@@ -54,6 +54,7 @@ const BLOCK: Record<number, string> = { 1: "podium__block--gold", 2: "podium__bl
 
 /** Top three on a podium (2nd, 1st, 3rd), everyone else in rows below. */
 export function Podium({ room, you }: { room: RoomSnapshot; you: string | null }) {
+	const { pattern } = room;
 	const rows = standings(room, you);
 	const top = rows.slice(0, 3);
 	const order = top.length >= 2 ? [top[1]!, top[0]!, ...top.slice(2)] : top;
@@ -76,7 +77,7 @@ export function Podium({ room, you }: { room: RoomSnapshot; you: string | null }
 								<Avatar name={r.name} seat={r.seat} className="podium__avatar" size="var(--podium-av)" />
 								<span className="podium__name">{r.you ? "You" : r.name}</span>
 								{r.you && r.rank !== 1 && <span className="tag tag--you">YOU</span>}
-								<span className="podium__lines">{lineCount(r.lines)}</span>
+								<span className="podium__lines">{progressLabel(r.progress, pattern)}</span>
 							</motion.div>
 							<motion.span
 								className={`podium__block ${BLOCK[step]}`}
@@ -103,7 +104,7 @@ export function Podium({ room, you }: { room: RoomSnapshot; you: string | null }
 							<Avatar name={r.name} seat={r.seat} size={28} />
 							<span className="rest__name">{r.you ? "You" : r.name}</span>
 							{r.you && <span className="tag tag--you">YOU</span>}
-							<span className="rest__lines">{lineCount(r.lines)}</span>
+							<span className="rest__lines">{progressLabel(r.progress, pattern)}</span>
 						</motion.li>
 					))}
 				</ul>
@@ -121,9 +122,9 @@ export function SummaryStrip({ room, you, sub }: { room: RoomSnapshot; you: stri
 		? "Game ended early"
 		: me?.winner
 			? winners.length > 1
-				? `You tied with ${lineCount(me.lines)}`
-				: `You won with ${lineCount(me.lines)}`
-			: `${joinNames(winners.map((w) => w.name))} ${winners.length > 1 ? "tied" : "won"} with ${lineCount(winners[0]!.lines)}`;
+				? `You tied with ${progressLabel(me.progress, room.pattern)}`
+				: `You won with ${progressLabel(me.progress, room.pattern)}`
+			: `${joinNames(winners.map((w) => w.name))} ${winners.length > 1 ? "tied" : "won"} with ${progressLabel(winners[0]!.progress, room.pattern)}`;
 	const others = rows.filter((r) => !r.winner).map((r) => `${r.you ? "You" : r.name} ${ordinal(r.rank)}`);
 	return (
 		<div className="strip">

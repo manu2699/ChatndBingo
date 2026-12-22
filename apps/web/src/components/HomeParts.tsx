@@ -1,10 +1,11 @@
-import { MAX_NAME_LENGTH, MAX_PLAYERS, MIN_PLAYERS, ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH } from "@bingo/shared";
+import { patternHelp, MAX_NAME_LENGTH, MAX_PLAYERS, MIN_PLAYERS, ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH } from "@bingo/shared";
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import type { CreateForm, JoinForm } from "../hooks/home";
 import { useGame } from "../state/game";
 import { BoardSizePicker } from "./BoardSizePicker";
+import { PatternPicker } from "./PatternPicker";
 import { MinusIcon, PlusIcon } from "./icons";
 
 export const Spinner = () => <span className="spinner" aria-hidden />;
@@ -62,8 +63,13 @@ export function CreateFields({ f }: { f: CreateForm }) {
 			<div className="field">
 				<span className="field__label">Board</span>
 				<BoardSizePicker id="create-size" value={f.board} onChange={f.setBoard} />
+			</div>
+			<div className="field">
+				<span className="field__label">Win by</span>
+				<PatternPicker id="create-pattern" value={f.pattern} onChange={f.setPattern} />
 				<span className="field__hint">
-					{f.board === 7 ? "49 numbers. First to complete 7 lines wins." : "25 numbers. First to complete 5 lines wins."}
+					{f.board === 7 ? "49 numbers. " : "25 numbers. "}
+					{patternHelp(f.pattern, f.board)}
 				</span>
 			</div>
 			<FormError text={f.error} />

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { orderedBoard } from "@bingo/shared";
+import { orderedBoard, type Pattern } from "@bingo/shared";
 import {
 	GameError,
 	addPlayer,
@@ -13,7 +13,7 @@ import {
 	voteRematch,
 	removePlayer,
 	setConnected,
-	setBoardSize,
+	setRules,
 	setReady,
 	snapshot,
 	startGame,
@@ -131,15 +131,43 @@ describe("play", () => {
 		expect(room.phase).toBe("finished");
 	});
 
-	test("any player can switch the board size, but only between games", () => {
+	test("any player can change the rules, but only between games", () => {
 		const { room, ann, bo } = started();
-		expect(code(() => setBoardSize(room, bo.id, 7))).toBe("bad_phase");
+		expect(code(() => setRules(room, bo.id, { size: 7 }))).toBe("bad_phase");
 		room.phase = "finished";
-		expect(setBoardSize(room, bo.id, 7)).toBe(true);
+		expect(setRules(room, bo.id, { size: 7 })).toBe(true);
 		expect(room.size).toBe(7);
-		expect(setBoardSize(room, ann.id, 7)).toBe(false);
-		expect(setBoardSize(room, ann.id, 5)).toBe(true);
-		expect(snapshot(room).size).toBe(5);
+		expect(setRules(room, ann.id, { size: 7 })).toBe(false);
+		expect(setRules(room, ann.id, { size: 5, pattern: "x" })).toBe(true);
+		expect(snapshot(room)).toMatchObject({ size: 5, pattern: "x" });
+		expect(setRules(room, bo.id, { pattern: "x" })).toBe(false);
+	});
+
+	test.each([
+		["x", [1, 7, 13, 19, 25, 5, 9, 17, 21]],
+		["frame", [1, 2, 3, 4, 5, 6, 10, 11, 15, 16, 20, 21, 22, 23, 24, 25]],
+		["t", [1, 2, 3, 4, 5, 8, 13, 18, 23]],
+		["l", [1, 6, 11, 16, 21, 22, 23, 24, 25]]
+	] as [Pattern, number[]][])("the %s pattern wins only once its whole shape is struck", (pattern, cells) => {
+		const { room, host } = createRoom("ABCDE", "Ann", 4, Date.now(), 5, pattern);
+		const bo = addPlayer(room, "Bo");
+		setReady(room, host.id, orderedBoard());
+		setReady(room, bo.id, reversed());
+		startGame(room, host.id);
+		// Ann's board is 1..25 row-major, so her shape is exactly `cells`. Bo's reversed board is the same
+		// shape turned upside down: for symmetric shapes (x, frame) that is the same cells, so they can tie.
+		const rest = orderedBoard().filter((n) => !cells.includes(n));
+		const order = [...cells.slice(0, -1), ...rest.slice(0, 3)];
+		let turn = host.id;
+		for (const n of order) {
+			const res = strike(room, turn, n);
+			expect(res.winners).toEqual([]);
+			turn = res.next!;
+		}
+		expect(snapshot(room).players[0]!.progress).toBe(cells.length - 1);
+		const last = strike(room, turn, cells.at(-1)!);
+		expect(last.winners).toContain(host.id);
+		expect(room.phase).toBe("finished");
 	});
 
 	test("rooms saved before 7x7 existed load as 5x5", () => {

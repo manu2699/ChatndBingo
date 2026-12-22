@@ -3,6 +3,7 @@ import {
 	randomBoard,
 	type BoardSize,
 	type ChatMessage,
+	type Pattern,
 	type RoomSnapshot,
 	type ServerMessage
 } from "@bingo/shared";
@@ -204,9 +205,9 @@ export const actions = {
 		saveName(name);
 	},
 
-	async createRoom(name: string, maxPlayers?: number, size?: BoardSize) {
+	async createRoom(name: string, maxPlayers?: number, size?: BoardSize, pattern?: Pattern) {
 		actions.setName(name);
-		const res = await need().request({ t: "room.create", name, maxPlayers, size });
+		const res = await need().request({ t: "room.create", name, maxPlayers, size, pattern });
 		return res.t === "session" ? res.code : null;
 	},
 
@@ -254,7 +255,7 @@ export const actions = {
 	strike: (n: number) => need().request({ t: "game.strike", n }),
 	again: () => need().request({ t: "game.again" }),
 	rematchNow: () => need().request({ t: "game.rematch" }),
-	setBoardSize: (size: BoardSize) => need().request({ t: "game.size", size }),
+	setRules: (rules: { size?: BoardSize; pattern?: Pattern }) => need().request({ t: "game.rules", ...rules }),
 	sendChat: (text: string) => need().request({ t: "chat.send", text }),
 	typing: () => need().send({ t: "chat.typing" })
 };

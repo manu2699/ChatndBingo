@@ -1,4 +1,4 @@
-import { DEFAULT_BOARD_SIZE, DEFAULT_PLAYERS, type BoardSize, ROOM_CODE_LENGTH, cleanName, normalizeCode } from "@bingo/shared";
+import { DEFAULT_BOARD_SIZE, DEFAULT_PATTERN, DEFAULT_PLAYERS, type BoardSize, type Pattern, ROOM_CODE_LENGTH, cleanName, normalizeCode } from "@bingo/shared";
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
 import { play } from "../fx/feedback";
@@ -11,6 +11,7 @@ export const useCreateForm = () => {
 	const [name, setName] = useState(savedName);
 	const [size, setSize] = useState(DEFAULT_PLAYERS);
 	const [board, setBoard] = useState<BoardSize>(DEFAULT_BOARD_SIZE);
+	const [pattern, setPattern] = useState<Pattern>(DEFAULT_PATTERN);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
 	const submit = async (e?: FormEvent) => {
@@ -20,7 +21,7 @@ export const useCreateForm = () => {
 		setBusy(true);
 		setError("");
 		try {
-			const code = await actions.createRoom(clean, size, board);
+			const code = await actions.createRoom(clean, size, board, pattern);
 			play("pop");
 			if (code) navigate(`/room/${code}`);
 		} catch (err) {
@@ -29,7 +30,7 @@ export const useCreateForm = () => {
 			setBusy(false);
 		}
 	};
-	return { name, setName, size, setSize, board, setBoard, busy, error, submit, ok: !!cleanName(name) };
+	return { name, setName, size, setSize, board, setBoard, pattern, setPattern, busy, error, submit, ok: !!cleanName(name) };
 };
 
 /** Join-by-code form: checks the room exists before moving on. */

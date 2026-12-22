@@ -1,4 +1,4 @@
-import { DEFAULT_BOARD_SIZE, completedLines, linesFor, sizeOfBoard } from "@bingo/shared";
+import { DEFAULT_BOARD_SIZE, completedLines, linesFor, patternCells, sizeOfBoard, type Pattern } from "@bingo/shared";
 import {
 	useCallback,
 	useLayoutEffect,
@@ -24,11 +24,13 @@ interface Props {
 	canStrike?: boolean;
 	onStrike?: (n: number) => void;
 	onSwap?: (a: number, b: number) => void;
+	/** How the game is won; shape patterns outline the cells to cover. */
+	pattern?: Pattern;
 }
 
 const DRAG_THRESHOLD = 6;
 
-export function Board({ cells, called, mode, canStrike = false, onStrike, onSwap }: Props) {
+export function Board({ cells, called, mode, canStrike = false, onStrike, onSwap, pattern = "lines" }: Props) {
 	const SIZE = sizeOfBoard(cells) ?? DEFAULT_BOARD_SIZE;
 	const refs = useRef<(HTMLButtonElement | null)[]>([]);
 	const rects = useRef(new Map<number, DOMRect>());
@@ -40,11 +42,17 @@ export function Board({ cells, called, mode, canStrike = false, onStrike, onSwap
 
 	const calledSet = useMemo(() => new Set(called), [called]);
 	const last = called.length ? called[called.length - 1] : null;
+	// Shape patterns: the cells to cover. Lines pattern: none, any complete line counts.
+	const shape = useMemo(() => new Set(patternCells(pattern, SIZE) ?? []), [pattern, SIZE]);
 	const inLine = useMemo(() => {
 		const out = new Set<number>();
+		if (shape.size) {
+			shape.forEach((c) => calledSet.has(cells[c]!) && out.add(c));
+			return out;
+		}
 		for (const li of completedLines(cells, calledSet)) for (const c of linesFor(SIZE)[li]!) out.add(c);
 		return out;
-	}, [cells, calledSet, SIZE]);
+	}, [cells, calledSet, SIZE, shape]);
 
 	// FLIP: when cells change order (randomize / swap) glide each tile from where it was.
 	useLayoutEffect(() => {
@@ -173,6 +181,7 @@ export function Board({ cells, called, mode, canStrike = false, onStrike, onSwap
 					struck && "cell--struck",
 					struck && n === last && "cell--fresh",
 					inLine.has(i) && "cell--line",
+					shape.has(i) && !struck && "cell--goal",
 					selected === i && "cell--selected",
 					dragging === i && "cell--dragging",
 					dropTarget === i && "cell--target",

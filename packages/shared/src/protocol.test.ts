@@ -40,10 +40,18 @@ describe("protocol", () => {
 		expect(p({ t: "game.strike", n: 50 })).toBeNull();
 	});
 
-	test("game.size accepts only 5 or 7", () => {
-		expect(p({ t: "game.size", size: 7 })).toMatchObject({ t: "game.size", size: 7 });
-		expect(p({ t: "game.size", size: 9 })).toBeNull();
-		expect(p({ t: "game.size" })).toBeNull();
+	test("room.create accepts a win pattern", () => {
+		expect(p({ t: "room.create", name: "a", pattern: "x" })).toMatchObject({ pattern: "x" });
+		expect(p({ t: "room.create", name: "a", pattern: "blackout" })).toBeNull();
+	});
+
+	test("game.rules takes a size, a pattern or both, and nothing else", () => {
+		expect(p({ t: "game.rules", size: 7 })).toMatchObject({ t: "game.rules", size: 7 });
+		expect(p({ t: "game.rules", pattern: "t" })).toMatchObject({ pattern: "t" });
+		expect(p({ t: "game.rules", size: 5, pattern: "frame" })).toMatchObject({ size: 5, pattern: "frame" });
+		expect(p({ t: "game.rules" })).toBeNull();
+		expect(p({ t: "game.rules", size: 9 })).toBeNull();
+		expect(p({ t: "game.rules", pattern: "blackout" })).toBeNull();
 	});
 
 	test("room codes are case-insensitive and alphabet-checked", () => {

@@ -1,4 +1,5 @@
 import { isBoardSize, isValidBoard, isValidCall, type BoardSize } from "./board";
+import { isPattern, type Pattern } from "./patterns";
 
 export const ROOM_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 export const ROOM_CODE_LENGTH = 5;
@@ -17,8 +18,8 @@ export interface PublicPlayer {
 	name: string;
 	ready: boolean;
 	connected: boolean;
-	/** Completed lines, public during play so everyone sees the B-I-N-G-O progress. */
-	lines: number;
+	/** Lines completed (lines pattern) or shape cells covered (other patterns); public during play so everyone sees the progress. */
+	progress: number;
 }
 
 export interface ChatMessage {
@@ -46,6 +47,8 @@ export interface RoomSnapshot {
 	maxPlayers: number;
 	/** Board is size x size. 5 plays BINGO, 7 plays BINNGOO. */
 	size: BoardSize;
+	/** How the game is won. */
+	pattern: Pattern;
 	players: PublicPlayer[];
 	/** Numbers called so far, in order. */
 	called: number[];
@@ -73,7 +76,7 @@ export type ErrorCode =
 
 /** Messages the client sends. `rid` is echoed back on the reply. */
 export type ClientMessage =
-	| { t: "room.create"; rid?: string; name: string; maxPlayers?: number; size?: BoardSize }
+	| { t: "room.create"; rid?: string; name: string; maxPlayers?: number; size?: BoardSize; pattern?: Pattern }
 	| { t: "room.join"; rid?: string; code: string; name: string }
 	| { t: "room.resume"; rid?: string; code: string; playerId: string; token: string }
 	| { t: "room.check"; rid?: string; code: string }
@@ -86,8 +89,8 @@ export type ClientMessage =
 	| { t: "game.again"; rid?: string }
 	/** Host only: start the rematch now with whoever is in. */
 	| { t: "game.rematch"; rid?: string }
-	/** While the game is over, any player can pick the board size for the rematch; it applies to everyone. */
-	| { t: "game.size"; rid?: string; size: BoardSize }
+	/** While the game is over, any player can change the rules for the rematch; it applies to everyone. */
+	| { t: "game.rules"; rid?: string; size?: BoardSize; pattern?: Pattern }
 	| { t: "chat.send"; rid?: string; text: string }
 	| { t: "chat.typing"; rid?: string }
 	| { t: "ping" };
@@ -106,6 +109,7 @@ export type ServerMessage =
 			players?: string[];
 			maxPlayers?: number;
 			size?: BoardSize;
+			pattern?: Pattern;
 	  }
 	| { t: "room.state"; room: RoomSnapshot }
 	| { t: "board.locked"; board: number[] }
@@ -179,7 +183,12 @@ export const parseClientMessage = (raw: unknown): ClientMessage | null => {
 				if (!isBoardSize(o.size)) return null;
 				size = o.size;
 			}
-			return { t: "room.create", rid, name, maxPlayers, size };
+			let pattern: Pattern | undefined;
+			if (o.pattern !== undefined) {
+				if (!isPattern(o.pattern)) return null;
+				pattern = o.pattern;
+			}
+			return { t: "room.create", rid, name, maxPlayers, size, pattern };
 		}
 		case "room.join": {
 			const code = normalizeCode(o.code);
@@ -207,8 +216,12 @@ export const parseClientMessage = (raw: unknown): ClientMessage | null => {
 			return isValidBoard(o.board) ? { t: "player.ready", rid, board: o.board } : null;
 		case "game.strike":
 			return isValidCall(o.n) ? { t: "game.strike", rid, n: o.n } : null;
-		case "game.size":
-			return isBoardSize(o.size) ? { t: "game.size", rid, size: o.size } : null;
+		case "game.rules": {
+			if (o.size === undefined && o.pattern === undefined) return null;
+			if (o.size !== undefined && !isBoardSize(o.size)) return null;
+			if (o.pattern !== undefined && !isPattern(o.pattern)) return null;
+			return { t: "game.rules", rid, size: o.size as BoardSize | undefined, pattern: o.pattern as Pattern | undefined };
+		}
 		case "chat.send": {
 			const text = str(o.text, MAX_CHAT_LENGTH);
 			return text ? { t: "chat.send", rid, text } : null;
