@@ -24,7 +24,7 @@ interface Props {
 	disabled?: boolean;
 }
 
-/** Win pattern choice: Lines, Frame, X, T, L. */
+/** Win pattern choice: Classic (N lines, the default), Frame, X, T, L. */
 export function PatternPicker({ value, onChange, id, label = "Win pattern", disabled }: Props) {
 	return (
 		<div className="patterns" role="radiogroup" aria-label={label}>

@@ -1,7 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { orderedBoard } from "./board";
 import {
+	DEFAULT_PATTERN,
 	PATTERNS,
+	PATTERN_LABELS,
+	patternHelp,
 	describeRules,
 	goalOf,
 	isPattern,
@@ -64,6 +67,15 @@ describe("patterns", () => {
 		expect(litFor(3, "lines", 5)).toBe(3);
 		expect(litFor(23, "frame", 7)).toBe(6);
 		expect(litFor(24, "frame", 7)).toBe(7);
+	});
+
+	test("classic is the default and needs N lines on an N×N board", () => {
+		expect(DEFAULT_PATTERN).toBe("lines");
+		expect(PATTERN_LABELS.lines).toBe("Classic");
+		expect(goalOf(DEFAULT_PATTERN, 5)).toBe(5);
+		expect(goalOf(DEFAULT_PATTERN, 7)).toBe(7);
+		expect(patternHelp("lines", 5)).toContain("5 lines");
+		expect(patternHelp("lines", 7)).toContain("7 lines");
 	});
 
 	test("labels", () => {

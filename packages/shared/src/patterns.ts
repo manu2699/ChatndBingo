@@ -2,7 +2,7 @@ import { DEFAULT_BOARD_SIZE, countLines, sizeOfBoard, specFor, type Board, type 
 
 /**
  * How a game is won.
- * - lines: complete N lines (rows, columns, diagonals), N = the size's letter count.
+ * - lines ("Classic", the default): complete N lines (rows, columns, diagonals) on an N×N board.
  * - frame: cover the whole outer edge (top and bottom rows, left and right columns).
  * - x: both diagonals.
  * - t: the top row plus the middle column.
@@ -15,7 +15,7 @@ export const DEFAULT_PATTERN: Pattern = "lines";
 export const isPattern = (p: unknown): p is Pattern => PATTERNS.includes(p as Pattern);
 
 export const PATTERN_LABELS: Record<Pattern, string> = {
-	lines: "Lines",
+	lines: "Classic",
 	frame: "Frame",
 	x: "X",
 	t: "T",
@@ -26,7 +26,7 @@ export const PATTERN_LABELS: Record<Pattern, string> = {
 export const patternHelp = (pattern: Pattern, size: BoardSize = DEFAULT_BOARD_SIZE): string => {
 	switch (pattern) {
 		case "lines":
-			return `Complete ${specFor(size).linesToWin} lines: rows, columns or diagonals.`;
+			return `Classic: complete ${specFor(size).linesToWin} lines (rows, columns or diagonals) on a ${size}×${size} board.`;
 		case "frame":
 			return "Cover the whole outer edge of the board.";
 		case "x":
